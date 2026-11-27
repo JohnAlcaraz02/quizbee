@@ -1,42 +1,1031 @@
 'use client';
-import {useEffect,useState,useRef} from 'react';
-import {Trophy,LayoutDashboard,Users,History,Settings2,Radio,Monitor,Plus,Check, X,LockKeyhole,Copy,Download,ChevronRight,ShieldCheck,Wifi,Maximize2,Hexagon,Flag} from 'lucide-react';
-import {standings,type Competition} from '../lib/scoring';
-type Event=Competition&{id:string;title:string;admin:boolean;teamId:string|null;revision:number};
-const colors=['#116650','#5268c5','#b97425','#9457b1','#228b9e','#bb5571'];
-export default function Home(){
- const [id,setId]=useState(''),[view,setView]=useState('overview'),[data,setData]=useState<Event|null>(null),[events,setEvents]=useState<{id:string;title:string}[]>([]),[key,setKey]=useState(''),[keys,setKeys]=useState<Record<string,string>>({}),[error,setError]=useState(''),[online,setOnline]=useState(false),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[notice,setNotice]=useState('');
- const [title,setTitle]=useState('Quiz Bee Championship'),[names,setNames]=useState('Team Alpha\nTeam Bravo\nTeam Charlie\nTeam Delta\nTeam Echo\nTeam Foxtrot'),[rounds,setRounds]=useState([{name:'Easy',count:10,points:1},{name:'Average',count:10,points:2},{name:'Difficult',count:10,points:3}]);
- const [correction,setCorrection]=useState(false),[ct,setCt]=useState(''),[cq,setCq]=useState(0),[cr,setCr]=useState('correct'),[reason,setReason]=useState('');
- const refreshing=useRef(false);
- useEffect(()=>{const p=new URLSearchParams(location.search),event=p.get('event')||'',v=p.get('view')||'overview';setId(event);setView(v);const incoming=new URLSearchParams(location.hash.slice(1)).get('key');if(incoming&&event){sessionStorage.setItem('judge-'+event,incoming);history.replaceState(null,'',location.pathname+location.search)}setKey(incoming||sessionStorage.getItem('judge-'+event)||'');try{setKeys(JSON.parse(sessionStorage.getItem('links-'+event)||'{}'))}catch{}setReady(true)},[]);
- async function refresh(){if(refreshing.current)return;refreshing.current=true;try{const r=await fetch('/api/event'+(id?'?id='+encodeURIComponent(id):''),{headers:key?{'x-judge-key':key}:{},cache:'no-store'});const j:any=await r.json();if(!r.ok)throw Error(j.error);if(id)setData(j);else setEvents(j.events);setOnline(true)}catch(e){setOnline(false);if(!data)setError((e as Error).message)}finally{refreshing.current=false}}
- useEffect(()=>{if(!ready)return;refresh();const timer=setInterval(refresh,2000);return()=>clearInterval(timer)},[ready,id,key]);
- function navigate(v:string){setView(v);const u=new URL(location.href);u.searchParams.set('view',v);history.replaceState(null,'',u)}
- function go(event:string){location.href='/?event='+event}
- async function action(action:string,extra:Record<string,unknown>={}){if(busy)return;setBusy(true);setError('');try{const r=await fetch('/api/event',{method:'POST',headers:{'Content-Type':'application/json',...(key?{'x-judge-key':key}:{})},body:JSON.stringify({action,id,expectedCurrent:data?.current,...extra})});const j:any=await r.json();if(!r.ok)throw Error(j.error);if(j.keys){sessionStorage.setItem('links-'+(j.id||id),JSON.stringify(j.keys));setKeys(j.keys)}if(action==='create'){go(j.id);return}await refresh();setNotice(action==='score'?'Result saved. Your team’s score is now updated.':action==='rotate'?'New judge links created. Old links no longer work.':'Changes saved.');setTimeout(()=>setNotice(''),4500);if(action==='correct')setCorrection(false);return j}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- async function copy(text:string){try{await navigator.clipboard.writeText(text);setNotice('Link copied');setTimeout(()=>setNotice(''),2500)}catch{setNotice('Copy the link from the field below.')}}
- function url(v:string,tid?:string){return location.origin+'/?event='+id+'&view='+v+(tid?'#key='+keys[tid]:'')}
- function download(){if(!data)return;const rows=[['Team','Round','Question','Points available','Result','Points earned','Recorded at'],...data.teams.flatMap(t=>data.questions.map((q,i)=>{const e=data.scores[i]?.[t.id];return[t.name,q.round,q.number,q.points,e?.result||'pending',e?.result==='correct'?q.points:0,e?.at||'']}))];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='quizbee-results.csv';a.click();URL.revokeObjectURL(a.href)}
- const q=data?.questions[data.current],ranked=data?standings(data):[],received=data?Object.keys(data.scores[data.current]||{}).length:0,admin=!!data?.admin&&view!=='judge'&&view!=='board',judge=data?.teams.find(t=>t.id===data.teamId),entry=data&&judge?data.scores[data.current]?.[judge.id]:null;
- const nav=[['overview','Overview',LayoutDashboard],['judges','Teams & judges',Users],['history','Score history',History]] as const;
- const status=data?.finished?'Completed':data?.open?'Accepting scores':'Question locked';
- function board(){return <div className="table-wrap"><table><thead><tr><th>RANK</th><th>TEAM</th><th className="round-col">THIS QUESTION</th><th className="number">TOTAL POINTS</th></tr></thead><tbody>{ranked.map((t,i)=>{const rank=ranked.findIndex(x=>x.total===t.total)+1;const e=data!.scores[data!.current]?.[t.id];return <tr key={t.id}><td><span className={'rank '+(rank===1?'first':'')}>{rank===1&&t.total>0?<Trophy size={18}/>:String(rank).padStart(2,'0')}</span></td><td><div className="team-cell"><span className="avatar" style={{background:colors[data!.teams.findIndex(x=>x.id===t.id)%6]+'15',color:colors[data!.teams.findIndex(x=>x.id===t.id)%6]}}>{t.name.split(' ').map(s=>s[0]).slice(0,2).join('').toUpperCase()}</span><strong>{t.name}</strong>{rank===1&&t.total>0&&<span className="leader">LEADING</span>}</div></td><td className="round-col"><span className={'result '+(e?.result||'pending')}>{e?e.result==='correct'?`+${q!.points} points`:e.result==='incorrect'?'Incorrect':'No answer':'Awaiting judge'}</span></td><td className="number score">{t.total}<small> pts</small></td></tr>})}</tbody></table></div>}
- return <div className={'app '+(view==='board'?'presentation':'')}>
- {view!=='board'&&view!=='judge'&&<aside className="sidebar"><a className="brand" href="/"><span className="brand-icon"><Hexagon size={25}/></span>quizbee<span className="brand-dot">.</span></a><div className="workspace"><span className="workspace-icon"><Trophy size={18}/></span><div><strong>Competition room</strong><small>Every point counts</small></div></div><p className="nav-label">WORKSPACE</p><nav>{nav.map(([v,label,Icon])=><button key={v} className={view===v?'active':''} onClick={()=>navigate(v)} disabled={!data&&v!=='overview'}><Icon size={19}/>{label}{v==='judges'&&data&&<span className="nav-count">{data.teams.length}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="tip"><ShieldCheck size={22}/><strong>Fair play, built in.</strong><p>One result per team, per question. Every correction recorded.</p></div><button className="text-button" onClick={()=>location.href='/'}><Plus size={17}/> New competition</button><div className="profile"><span>Q</span><div><strong>Event organizer</strong><small>Competition workspace</small></div></div></div></aside>}
- <div className="main"><header className="topbar"><div className="breadcrumb">{view==='judge'?'Judge station':view==='board'?'Live scoreboard':'Competition room'}<ChevronRight size={14}/><strong>{view==='judges'?'Teams & judges':view==='history'?'Score history':view==='board'?'Standings':view==='judge'?judge?.name||'Team access':'Overview'}</strong></div><span className={'connection '+(online?'':'offline')}><Wifi size={15}/>{online?'Connected · syncs every 2s':'Connecting / offline'}</span></header>
- <main className="content">
- {error&&<div className="alert" role="alert">{error}{error.startsWith('Sign in')&&<a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in</a>}<button onClick={()=>setError('')} aria-label="Dismiss error"><X size={16}/></button></div>}{notice&&<div className="toast" role="status"><Check size={17}/>{notice}</div>}
- {!id?<><div className="heading"><div><div className="eyebrow">LET THE BEST TEAM WIN</div><h1>Your competition starts here.</h1><p>Bring every judge, every team, and every point together.</p></div><span className="heading-symbol"><Trophy size={38}/></span></div><div className="setup-grid"><section className="card setup"><div className="section-title"><span className="icon-box"><Settings2 size={20}/></span><div><h2>Set the stage</h2><p>A few details, then you’re ready to score.</p></div></div><label>Competition name<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={100}/></label><label>Competing teams <span className="muted">· one per line</span><textarea value={names} onChange={e=>setNames(e.target.value)} rows={6}/></label><div className="label-row"><strong>Round settings</strong><span className="muted">No deductions for incorrect answers</span></div><div className="round-labels"><span>ROUND</span><span>QUESTIONS</span><span>POINTS</span></div>{rounds.map((r,i)=><div className="round-input" key={i}><input aria-label={`Round ${i+1} name`} value={r.name} onChange={e=>setRounds(rounds.map((x,j)=>j===i?{...x,name:e.target.value}:x))}/><input aria-label={`${r.name} questions`} type="number" min="1" max="30" value={r.count} onChange={e=>setRounds(rounds.map((x,j)=>j===i?{...x,count:Number(e.target.value)}:x))}/><input aria-label={`${r.name} points`} type="number" min="1" max="100" value={r.points} onChange={e=>setRounds(rounds.map((x,j)=>j===i?{...x,points:Number(e.target.value)}:x))}/></div>)}<button className="primary wide" disabled={busy||!online} onClick={()=>action('create',{title,names:names.split('\n').map(s=>s.trim()).filter(Boolean),rounds})}><Plus size={18}/>{busy?'Creating…':'Create competition'}</button></section><div><section className="intro-card"><div className="mini-label">THE COMPETITION TOOLKIT</div><h2>Less calculating.<br/>More competing.</h2><div className="feature"><Users/><div><strong>A station for every judge</strong><p>Each judge gets a dedicated team link and simple scoring buttons.</p></div></div><div className="feature"><Radio/><div><strong>One shared source of truth</strong><p>Scores sync across devices, with rankings calculated for you.</p></div></div><div className="feature"><Monitor/><div><strong>Ready for the big screen</strong><p>A focused scoreboard keeps your audience in the competition.</p></div></div></section>{events.length>0&&<section className="card recent"><h2>Your competitions</h2>{events.map(e=><button key={e.id} onClick={()=>go(e.id)}><Trophy size={17}/><span>{e.title}</span><ChevronRight size={16}/></button>)}</section>}<p className="footnote">Equal scores share a rank. Tie-breakers should follow your competition’s rules.</p></div></div></>:!data?<section className="card empty">Loading competition…</section>:<>
- <div className="heading"><div><div className="eyebrow">{view==='judge'?'YOUR TEAM. YOUR CALL.':view==='board'?'EVERY POINT COUNTS':'COMPETITION CONTROL'}</div><h1>{view==='judge'?judge?.name||'Judge dashboard':view==='judges'?'Teams & judges':view==='history'?'Every point, accounted for.':data.title}</h1><p>{view==='judge'?'Record your team’s result for the current question.':view==='judges'?'A dedicated scoring station for each team.':view==='history'?'Review results and keep a clear record of every change.':'A clear view of the competition, as it happens.'}</p></div><div className="heading-actions">{admin&&<a className="button secondary" href={url('board')} target="_blank" rel="noreferrer"><Monitor size={17}/>Open scoreboard</a>}{view==='board'&&<button className="secondary" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Maximize2 size={17}/>Full screen</button>}</div></div>
- {(view==='overview'||view==='board')&&<><div className="stats"><div className="stat"><div><span>Competing teams</span><strong>{data.teams.length.toString().padStart(2,'0')}</strong></div><Users/></div><div className="stat"><div><span>Current round</span><strong>{q!.round}</strong></div><Flag/></div><div className="stat"><div><span>Question progress</span><strong>{data.current+1}<small> / {data.questions.length}</small></strong></div><LayoutDashboard/></div><div className="stat"><div><span>Results received</span><strong>{received}<small> / {data.teams.length}</small></strong></div><Check/></div></div><div className="overview-grid"><section className="card leaderboard"><div className="card-header"><div><h2>Live standings <span className="live-badge"><span/>LIVE</span></h2><p>Equal totals share the same rank.</p></div>{admin&&<button className="icon-button" title="Export scores" aria-label="Export scores" onClick={download}><Download size={19}/></button>}</div>{board()}<div className="card-footer"><ShieldCheck size={15}/>Scores are saved after every confirmed submission.</div></section><aside className="control-stack"><section className="current-card"><div className="current-top"><span>CURRENT QUESTION</span><span className={'pill '+(data.open?'green':'')}>{status}</span></div><div className="question-number">{String(q!.number).padStart(2,'0')}<span>{q!.round} round</span></div><div className="points"><strong>{q!.points}</strong> {q!.points===1?'point':'points'} for a correct answer</div><div className="progress-label"><span>Judge submissions</span><strong>{received} of {data.teams.length}</strong></div><div className="progress-track"><div style={{width:received/data.teams.length*100+'%'}}/></div>{admin&&!data.finished&&<div className="control-buttons"><button className="primary wide" disabled={busy||!online} onClick={()=>action(data.open?'lock':'open')}>{data.open?<LockKeyhole size={17}/>:<Radio size={17}/>} {data.open?'Lock question':'Open scoring'}</button>{data.current<data.questions.length-1?<button className="secondary wide" disabled={busy||data.open||received<data.teams.length||!online} onClick={()=>action('next')}>Next question</button>:<button className="secondary wide" disabled={busy||data.open||received<data.teams.length||!online} onClick={()=>action('finish')}>Finish competition</button>}<p className="helper">Complete all results and lock scoring before advancing.</p></div>}</section><section className="card judge-status"><h3>At the judge stations</h3>{data.teams.map((t,i)=><div key={t.id}><span className="team-dot" style={{background:colors[i%6]}}/><span>{t.name}</span>{data.scores[data.current]?.[t.id]?<Check size={16} className="green-text"/>:<span className="pending-label">Pending</span>}</div>)}</section></aside></div></>}
- {view==='judges'&&admin&&<><div className="info-banner"><ShieldCheck size={21}/><p>Judge links grant scoring access to one team. Keep each link with its assigned judge. Site access must also allow the judge to visit.</p><button className="secondary" disabled={busy} onClick={()=>{if(confirm('Replace all judge links? Existing links will stop working.'))action('rotate')}}>Regenerate links</button></div><div className="team-grid">{data.teams.map((t,i)=><section className="card team-card" key={t.id}><span className="large-avatar" style={{background:colors[i%6]+'18',color:colors[i%6]}}>{t.name.split(' ').map(x=>x[0]).slice(0,2).join('')}</span><h2>{t.name}</h2><p>Assigned judge station</p>{keys[t.id]?<><input readOnly value={url('judge',t.id)} aria-label={`${t.name} judge link`} onFocus={e=>e.target.select()}/><div className="button-row"><button className="secondary" onClick={()=>copy(url('judge',t.id))}><Copy size={15}/>Copy link</button><a className="button primary" href={url('judge',t.id)} target="_blank" rel="noreferrer">Open station</a></div></>:<p className="helper">Regenerate links to issue a new judge link on this device.</p>}</section>)}</div><p className="footnote">Links are retained in this browser session. A regenerated link revokes the previous one.</p></>}
- {view==='judge'&&<div className="judge-layout">{judge?<><section className="card judge-panel"><span className={'pill '+(data.open?'green':'')}>{status}</span><p className="eyebrow">{q!.round.toUpperCase()} ROUND</p><h2>Question {q!.number}</h2><p className="judge-points">{q!.points} {q!.points===1?'point':'points'} available</p>{entry?<div className="submitted"><ShieldCheck size={38}/><h3>Result recorded</h3><p>{entry.result==='correct'?`Correct · +${q!.points} points`:entry.result==='incorrect'?'Incorrect · 0 points':'No answer · 0 points'}</p><small>Need a correction? Contact the administrator.</small></div>:<><p>How did your team answer?</p><div className="score-buttons"><button className="correct-button" disabled={!online||busy||!data.open||data.finished} onClick={()=>action('score',{question:data.current,result:'correct'})}><Check size={28}/><strong>Correct</strong><span>+{q!.points} points</span></button><button className="incorrect-button" disabled={!online||busy||!data.open||data.finished} onClick={()=>action('score',{question:data.current,result:'incorrect'})}><X size={28}/><strong>Incorrect</strong><span>0 points</span></button></div><button className="secondary wide" disabled={!online||busy||!data.open||data.finished} onClick={()=>action('score',{question:data.current,result:'unanswered'})}>No answer · 0 points</button>{!data.open&&<p className="helper">Wait for the administrator to open scoring.</p>}</>}</section><section className="card judge-total"><Trophy size={30}/><p>Your team total</p><strong>{ranked.find(t=>t.id===judge.id)?.total}</strong><span>POINTS</span><hr/><h3>Recent results</h3>{data.questions.map((x,i)=>({q:x,e:data.scores[i]?.[judge.id],i})).filter(x=>x.e).slice(-6).reverse().map(x=><div className="history-mini" key={x.i}><span>{x.q.round} Q{x.q.number}</span><strong>{x.e.result==='correct'?'+'+x.q.points:'0'}</strong></div>)}</section></>:<section className="card empty"><LockKeyhole size={36}/><h2>A team link is required</h2><p>Ask the organizer for your assigned team’s judge link. If your link was replaced, use the newest one.</p></section>}</div>}
- {view==='history'&&admin&&<><div className="history-toolbar"><p>{data.audit.length} recorded actions</p><div className="button-row"><button className="secondary" onClick={download}><Download size={16}/>Export scores</button><button className="primary" onClick={()=>{setCt(data.teams[0].id);setCq(data.current);setReason('');setCorrection(true)}}>Correct a result</button></div></div><section className="card audit">{[...data.audit].reverse().map((a,i)=><div key={i}><span className="audit-icon">{a.message.startsWith('Correction')?<Settings2 size={17}/>:<Check size={17}/>}</span><p>{a.message}</p><time>{new Date(a.at).toLocaleString()}</time></div>)}</section></>}
- {(view==='history'||view==='judges')&&!admin&&<section className="card empty">Only the competition administrator can access this view.</section>}
- </>}
- <footer><span>quizbee<span className="green-text">.</span></span><p>Made for fair play. Built for the big moment.</p></footer>
- </main></div>
- {correction&&data&&<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="correction-title"><h2 id="correction-title">Correct a result</h2><p>This change will be recorded in score history.</p><label>Team<select value={ct} onChange={e=>setCt(e.target.value)}>{data.teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><label>Question<select value={cq} onChange={e=>setCq(Number(e.target.value))}>{data.questions.slice(0,data.current+1).map((q,i)=><option key={i} value={i}>{q.round} · Question {q.number}</option>)}</select></label><label>Result<select value={cr} onChange={e=>setCr(e.target.value)}><option value="correct">Correct</option><option value="incorrect">Incorrect</option><option value="unanswered">No answer</option></select></label><label>Reason<textarea value={reason} onChange={e=>setReason(e.target.value)} rows={2} maxLength={300}/></label><div className="button-row"><button className="secondary" onClick={()=>setCorrection(false)}>Cancel</button><button className="primary" disabled={busy||!reason.trim()||!online} onClick={()=>action('correct',{teamId:ct,question:cq,result:cr,reason})}>Save correction</button></div></section></div>}
- </div>
+/* eslint-disable react-hooks/set-state-in-effect, react-hooks/immutability */
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  Clock,
+  Copy,
+  Flag,
+  Hexagon,
+  History,
+  LayoutDashboard,
+  ListChecks,
+  Maximize2,
+  Monitor,
+  Pause,
+  Play,
+  Plus,
+  Radio,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Trophy,
+  Users,
+  Wifi,
+  X,
+} from 'lucide-react';
+import {
+  combinedRank,
+  combinedTotal,
+  cutoffTie,
+  keyLabel,
+  liveCorrect,
+  livePoints,
+  teamName,
+  writtenRank,
+  writtenTotal,
+  type MatchKey,
+  type PublicTeam,
+  type PublicTournament,
+  type Stage,
+  type Written,
+} from '../lib/tournament';
+
+type ViewData = {
+  id: string;
+  title: string;
+  legacy: false;
+  admin: boolean;
+  teamId: string | null;
+  revision: number;
+  tournament: PublicTournament;
+  serverNow: number;
+  remainingMs: number;
+  fetchedAt: number;
+};
+type EventRow = { id: string; title: string; legacy: boolean };
+type CreateConfig = {
+  qualifiers: number;
+  writtenMinutes: number;
+  rapidSeconds: number;
+  semiSeconds: number;
+  thirdSeconds: number;
+  finalSeconds: number;
+};
+
+const STAGE_LABEL: Record<Stage, string> = {
+  written: 'Written examination',
+  seeding: 'Rapid-fire seeding',
+  semifinal: 'Semifinal matches',
+  third: 'Third-place match',
+  final: 'Championship match',
+  complete: 'Competition complete',
+};
+const STAGE_DESC: Record<Stage, string> = {
+  written: 'Score the pen-and-paper exam, then qualify the top teams.',
+  seeding: 'One minute per team. Track the question number and every correct answer.',
+  semifinal: 'Two head-to-head matches. Highest seed chooses its opponent.',
+  third: 'The semifinal losers play for second runner-up.',
+  final: 'The semifinal winners play for the championship.',
+  complete: 'Every match is final. Review the results or export the audit trail.',
+};
+const colors = ['#116650', '#5268c5', '#b97425', '#9457b1', '#228b9e', '#bb5571'];
+const fmt = (ms: number) => {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
+export default function Home() {
+  const [id, setId] = useState('');
+  const [view, setView] = useState('overview');
+  const [data, setData] = useState<ViewData | null>(null);
+  const [events, setEvents] = useState<EventRow[]>([]);
+  const [key, setKey] = useState('');
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [online, setOnline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [clock, setClock] = useState(0);
+  const [draft, setDraft] = useState<Record<string, Written>>({});
+  const [manualQualify, setManualQualify] = useState(false);
+  const [selectedQualifiers, setSelectedQualifiers] = useState<string[]>([]);
+  const [manualSemis, setManualSemis] = useState(false);
+  const [selectedSemis, setSelectedSemis] = useState<string[]>([]);
+
+  const [title, setTitle] = useState('Quiz Bee Championship');
+  const [teamCount, setTeamCount] = useState(8);
+  const [names, setNames] = useState<string[]>(Array.from({ length: 8 }, (_, i) => `Team ${i + 1}`));
+  const [cfg, setCfg] = useState<CreateConfig>({
+    qualifiers: 8,
+    writtenMinutes: 60,
+    rapidSeconds: 60,
+    semiSeconds: 180,
+    thirdSeconds: 180,
+    finalSeconds: 300,
+  });
+
+  const refreshing = useRef(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const event = params.get('event') || '';
+    const nextView = params.get('view') || 'overview';
+    setId(event);
+    setView(nextView);
+    const incoming = new URLSearchParams(location.hash.slice(1)).get('key');
+    if (incoming && event) {
+      sessionStorage.setItem('judge-' + event, incoming);
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    setKey(incoming || sessionStorage.getItem('judge-' + event) || '');
+    try {
+      setKeys(JSON.parse(sessionStorage.getItem('links-' + event) || '{}') as Record<string, string>);
+    } catch {
+      setKeys({});
+    }
+    setClock(Date.now());
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const response = await fetch('/api/event' + (id ? '?id=' + encodeURIComponent(id) : ''), {
+        headers: key ? { 'x-judge-key': key } : {},
+        cache: 'no-store',
+      });
+      const payload = (await response.json()) as ({ error?: string; events?: EventRow[]; legacy?: boolean } & Partial<ViewData>);
+      if (!response.ok) throw new Error(payload.error || 'Unable to load.');
+      if (!id) {
+        setEvents(payload.events ?? []);
+        setOnline(true);
+        setError('');
+        return;
+      }
+      if (payload.legacy) {
+        location.replace('/legacy' + location.search + location.hash);
+        return;
+      }
+      setData({ ...(payload as ViewData), fetchedAt: Date.now() });
+      setOnline(true);
+    } catch (caught) {
+      setOnline(false);
+      if (!id) setError((caught as Error).message);
+    } finally {
+      refreshing.current = false;
+    }
+  }, [id, key]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void refresh();
+    const timer = setInterval(() => void refresh(), 2000);
+    return () => clearInterval(timer);
+  }, [ready, refresh]);
+
+  const remaining = data?.tournament.live
+    ? data.tournament.live.status === 'running'
+      ? Math.max(0, data.remainingMs - (clock - data.fetchedAt))
+      : data.remainingMs
+    : 0;
+
+  async function act(action: string, extra: Record<string, unknown> = {}) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(key ? { 'x-judge-key': key } : {}) },
+        body: JSON.stringify({ action, id, ...extra }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        id?: string;
+        keys?: Record<string, string>;
+      };
+      if (!response.ok) throw new Error(payload.error || 'Unable to save.');
+      if (payload.keys) {
+        const target = payload.id || id;
+        sessionStorage.setItem('links-' + target, JSON.stringify(payload.keys));
+        setKeys(payload.keys);
+        if (payload.id) {
+          location.href = '/?event=' + payload.id + '&view=teams';
+          return;
+        }
+      }
+      await refresh();
+      setNotice(
+        action === 'create'
+          ? 'Competition created.'
+          : action === 'rotate'
+            ? 'New team links created. Old links no longer work.'
+            : 'Saved.',
+      );
+      setTimeout(() => setNotice(''), 4000);
+      return payload;
+    } catch (caught) {
+      setError((caught as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function navigate(next: string) {
+    setView(next);
+    const url = new URL(location.href);
+    url.searchParams.set('view', next);
+    history.replaceState(null, '', url);
+  }
+
+  function go(event: string) {
+    location.href = '/?event=' + event;
+  }
+
+  function url(target: string, teamId?: string) {
+    return location.origin + '/?event=' + id + '&view=' + target + (teamId ? '#key=' + keys[teamId] : '');
+  }
+
+  function setCount(next: number) {
+    const count = Math.max(4, Math.min(64, Number.isFinite(next) ? next : 4));
+    setTeamCount(count);
+    setNames((current) => Array.from({ length: count }, (_, index) => current[index] ?? `Team ${index + 1}`));
+    setCfg((current) => ({ ...current, qualifiers: Math.min(Math.max(4, current.qualifiers), count) }));
+  }
+
+  function setWrittenField(teamId: string, field: keyof Written, value: number) {
+    const base = data?.tournament.teams.find((team) => team.id === teamId)?.written ?? { easy: 0, average: 0, difficult: 0 };
+    setDraft((current) => ({ ...current, [teamId]: { ...(current[teamId] ?? base), [field]: value } }));
+  }
+
+  function createCompetition() {
+    void act('create', {
+      title,
+      names: names.map((name) => name.trim()).filter(Boolean),
+      config: cfg,
+    });
+  }
+
+  function creationScreen() {
+    return (
+      <div className="app">
+        <aside className="sidebar">
+          <Link className="brand" href="/">
+            <span className="brand-icon"><Hexagon size={25} /></span>quizbee<span className="brand-dot">.</span>
+          </Link>
+          <div className="workspace">
+            <span className="workspace-icon"><Trophy size={18} /></span>
+            <div><strong>Competition room</strong><small>Every point counts</small></div>
+          </div>
+          <p className="nav-label">WORKSPACE</p>
+          <nav>
+            <button className="active"><Plus size={19} />New competition</button>
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="tip">
+              <ShieldCheck size={22} />
+              <strong>Fair play, built in.</strong>
+              <p>Every result is server-timed, scoped to one team, and recorded in the audit trail.</p>
+            </div>
+            <div className="profile"><span>Q</span><div><strong>Event organizer</strong><small>Competition workspace</small></div></div>
+          </div>
+        </aside>
+        <div className="main">
+          <header className="topbar">
+            <div className="breadcrumb">Competition room<ChevronRight size={14} /><strong>New competition</strong></div>
+            <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Connected' : 'Connecting / offline'}</span>
+          </header>
+          <main className="content">
+            {error && (
+              <div className="alert" role="alert">
+                {error}
+                {error.startsWith('Sign in') && <a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in</a>}
+                <button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button>
+              </div>
+            )}
+            {notice && <div className="toast" role="status"><Check size={17} />{notice}</div>}
+            <div className="heading">
+              <div>
+                <div className="eyebrow">LET THE BEST TEAM WIN</div>
+                <h1>Your competition starts here.</h1>
+                <p>Written exam, rapid-fire, and head-to-head — one server-timed scoreboard.</p>
+              </div>
+              <span className="heading-symbol"><Trophy size={38} /></span>
+            </div>
+            <div className="setup-grid">
+              <section className="card setup">
+                <div className="section-title">
+                  <span className="icon-box"><ListChecks size={20} /></span>
+                  <div><h2>Set the stage</h2><p>Name the teams and set the round clocks.</p></div>
+                </div>
+                <label>Competition name<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} /></label>
+                <label>Number of teams<input type="number" min={4} max={64} value={teamCount} onChange={(event) => setCount(parseInt(event.target.value, 10) || 4)} /></label>
+                <div className="label-row"><strong>Team names</strong><span className="muted">Each team gets its own device link</span></div>
+                <div className="team-name-grid">
+                  {names.map((name, index) => (
+                    <input
+                      key={index}
+                      aria-label={`Team ${index + 1} name`}
+                      value={name}
+                      maxLength={60}
+                      onChange={(event) => setNames((current) => current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))}
+                    />
+                  ))}
+                </div>
+                <details className="config-details">
+                  <summary>Round settings</summary>
+                  <div className="config-grid">
+                    <label>Qualifiers<input type="number" min={4} max={teamCount} value={cfg.qualifiers} onChange={(event) => setCfg({ ...cfg, qualifiers: Number(event.target.value) })} /></label>
+                    <label>Written minutes<input type="number" min={1} max={600} value={cfg.writtenMinutes} onChange={(event) => setCfg({ ...cfg, writtenMinutes: Number(event.target.value) })} /></label>
+                    <label>Rapid-fire seconds<input type="number" min={10} max={600} value={cfg.rapidSeconds} onChange={(event) => setCfg({ ...cfg, rapidSeconds: Number(event.target.value) })} /></label>
+                    <label>Semifinal seconds<input type="number" min={30} max={3600} value={cfg.semiSeconds} onChange={(event) => setCfg({ ...cfg, semiSeconds: Number(event.target.value) })} /></label>
+                    <label>Third-place seconds<input type="number" min={30} max={3600} value={cfg.thirdSeconds} onChange={(event) => setCfg({ ...cfg, thirdSeconds: Number(event.target.value) })} /></label>
+                    <label>Championship seconds<input type="number" min={30} max={3600} value={cfg.finalSeconds} onChange={(event) => setCfg({ ...cfg, finalSeconds: Number(event.target.value) })} /></label>
+                  </div>
+                </details>
+                <button className="primary wide" disabled={busy || !online} onClick={createCompetition}>
+                  <Plus size={18} />{busy ? 'Creating…' : 'Create competition'}
+                </button>
+              </section>
+              <div>
+                <section className="intro-card">
+                  <div className="mini-label">THE COMPETITION TOOLKIT</div>
+                  <h2>Less calculating.<br />More competing.</h2>
+                  <div className="feature"><Users /><div><strong>A device for every team</strong><p>Each team gets a scoped station. Only the recognized team can submit.</p></div></div>
+                  <div className="feature"><Clock /><div><strong>Server-timed rounds</strong><p>The clock keeps running even if a device disconnects. No drift, no arguments.</p></div></div>
+                  <div className="feature"><Trophy /><div><strong>Carry-over handled</strong><p>Written scores carry into seeding. Every head-to-head match starts at zero.</p></div></div>
+                </section>
+                {events.length > 0 && (
+                  <section className="card">
+                    <h2>Your competitions</h2>
+                    <div className="event-list">
+                      {events.map((event) => (
+                        <button
+                          key={event.id}
+                          className="event-row"
+                          onClick={() => (event.legacy ? (location.href = '/legacy?event=' + event.id) : go(event.id))}
+                        >
+                          <span>{event.title}</span>
+                          {event.legacy && <span className="pill">Legacy</span>}
+                          <ChevronRight size={16} />
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            </div>
+          </main>
+          <footer><span>quizbee<span className="green-text">.</span></span><p>Made for fair play. Built for the big moment.</p></footer>
+        </div>
+      </div>
+    );
+  }
+
+  function livePanel(showControls = true) {
+    const tournament = data!.tournament;
+    const live = tournament.live;
+    if (!live) return null;
+    const active = live.teamIds;
+    const armed = live.armedTeamId;
+    const running = live.status === 'running' && remaining > 0;
+    const isAdmin = data!.admin;
+    const self = data!.teamId;
+    const points = live.type === 'rapidfire' ? tournament.config.rapidPoints : tournament.config.matchPoints;
+    const question = live.type === 'rapidfire' ? (live.questionNos[active[0]] ?? live.questionNo) : live.questionNo;
+    const heading =
+      live.type === 'rapidfire'
+        ? `${teamName(tournament, active[0])}'s rapid-fire turn`
+        : live.type === 'tiebreaker'
+          ? 'Sudden-death tiebreaker'
+          : keyLabel(live.matchKey as MatchKey);
+    const target = isAdmin
+      ? armed ?? (live.type === 'rapidfire' ? active[0] : null)
+      : self && active.includes(self)
+        ? self
+        : null;
+    const canScore = isAdmin ? !!target : !!target && armed === self;
+    return (
+      <section className="card v2-live">
+        <div className="v2-live-head">
+          <div>
+            <span className="eyebrow">{live.type === 'rapidfire' ? 'RAPID-FIRE' : live.type === 'tiebreaker' ? 'SUDDEN DEATH' : 'HEAD-TO-HEAD'}</span>
+            <h2>{heading}</h2>
+          </div>
+          <div className={'v2-timer ' + (live.status === 'paused' ? 'paused' : live.status === 'ended' ? 'ended' : '')}>
+            {live.type === 'tiebreaker' ? 'SD' : fmt(remaining)}
+          </div>
+        </div>
+        <div className="v2-live-body">
+          <div className="v2-live-question">
+            <span>Question</span>
+            <strong>{String(question).padStart(2, '0')}</strong>
+          </div>
+          <div className="v2-live-teams">
+            {active.map((teamId) => {
+              const score = live.type === 'rapidfire' ? liveCorrect(live, teamId) : livePoints(live, teamId);
+              return (
+                <div key={teamId} className={'v2-live-team ' + (armed === teamId ? 'armed' : '')}>
+                  <span>{teamName(tournament, teamId)}</span>
+                  <strong>{live.type === 'rapidfire' ? `${score} correct` : `${score} pts`}</strong>
+                  {armed === teamId && <small>Recognized</small>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        {showControls && running && target && canScore && (
+          <div className="v2-score-buttons">
+            <button className="correct-button" disabled={busy} onClick={() => act('score', { teamId: target, type: 'correct' })}>
+              <Check size={26} /><strong>Correct</strong><span>+{points}</span>
+            </button>
+            {live.type !== 'rapidfire' && (
+              <button className="incorrect-button" disabled={busy} onClick={() => act('score', { teamId: target, type: 'incorrect' })}>
+                <X size={26} /><strong>Wrong</strong><span>Opponent chance</span>
+              </button>
+            )}
+            <button className="secondary" disabled={busy} onClick={() => act('score', { teamId: target, type: 'pass' })}>Pass</button>
+          </div>
+        )}
+        {showControls && running && !canScore && !isAdmin && <p className="helper">Wait until the organizer recognizes your team.</p>}
+        {showControls && live.status === 'paused' && <p className="helper">Clock paused. Resume when the room is ready.</p>}
+        {showControls && live.status === 'ended' && <p className="helper">This round has ended. Record the result or start the next one.</p>}
+        {showControls && isAdmin && (
+          <div className="v2-live-controls">
+            {live.type !== 'rapidfire' && active.map((teamId) => (
+              <button key={teamId} className={'secondary ' + (armed === teamId ? 'active' : '')} onClick={() => act('arm', { teamId })} disabled={busy}>
+                <Flag size={15} />{armed === teamId ? 'Recognized: ' : 'Arm '}{teamName(tournament, teamId)}
+              </button>
+            ))}
+            <button className="secondary" onClick={() => act('nextQuestion')} disabled={busy}>Next question</button>
+            <button className="secondary" onClick={() => act(live.status === 'paused' ? 'resume' : 'pause')} disabled={busy}>
+              {live.status === 'paused' ? <Play size={15} /> : <Pause size={15} />}{live.status === 'paused' ? 'Resume' : 'Pause'}
+            </button>
+            <button className="secondary" onClick={() => act('undo')} disabled={busy}><RotateCcw size={15} />Undo</button>
+            <button className="secondary" onClick={() => act('endLive')} disabled={busy}>End round</button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  function rankTable(rows: PublicTeam[], value: (team: PublicTeam) => number, label: string) {
+    return (
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>RANK</th><th>TEAM</th><th className="number">{label}</th></tr></thead>
+          <tbody>
+            {rows.map((team, index) => {
+              const rank = rows.findIndex((item) => value(item) === value(team)) + 1;
+              return (
+                <tr key={team.id}>
+                  <td><span className={'rank ' + (rank === 1 ? 'first' : '')}>{rank === 1 && value(team) > 0 ? <Trophy size={18} /> : String(rank).padStart(2, '0')}</span></td>
+                  <td><div className="team-cell"><span className="avatar" style={{ background: colors[index % 6] + '15', color: colors[index % 6] }}>{team.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><strong>{team.name}</strong>{team.seed !== null && <span className="leader">SEED {team.seed}</span>}</div></td>
+                  <td className="number score">{value(team)}<small> pts</small></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  function overviewScreen() {
+    const tournament = data!.tournament;
+    const live = tournament.live;
+    const ranked = tournament.stage === 'written' ? writtenRank(tournament.teams) : combinedRank(tournament);
+    return (
+      <>
+        <div className="heading">
+          <div>
+            <div className="eyebrow">{STAGE_LABEL[tournament.stage].toUpperCase()}</div>
+            <h1>{data!.title}</h1>
+            <p>{STAGE_DESC[tournament.stage]}</p>
+          </div>
+          <div className="heading-actions">
+            <a className="button secondary" href={url('board')} target="_blank" rel="noreferrer"><Monitor size={17} />Open scoreboard</a>
+          </div>
+        </div>
+        <div className="stats">
+          <div className="stat"><div><span>Teams</span><strong>{String(tournament.teams.length).padStart(2, '0')}</strong></div><Users /></div>
+          <div className="stat"><div><span>Qualifiers</span><strong>{tournament.config.qualifiers}</strong></div><ListChecks /></div>
+          <div className="stat"><div><span>Stage</span><strong className="v2-stat-text">{STAGE_LABEL[tournament.stage]}</strong></div><Flag /></div>
+          <div className="stat"><div><span>Clock</span><strong className="v2-stat-text">{live ? (live.status === 'ended' ? 'Ended' : live.type === 'tiebreaker' ? 'Sudden death' : fmt(remaining)) : 'Idle'}</strong></div><Clock /></div>
+        </div>
+        {live && livePanel()}
+        <div className="overview-grid">
+          <section className="card leaderboard">
+            <div className="card-header"><div><h2>{tournament.stage === 'written' ? 'Written standings' : 'Combined standings'}</h2><p>Equal totals share the same rank.</p></div></div>
+            {rankTable(ranked, (team) => (tournament.stage === 'written' ? writtenTotal(team.written) : combinedTotal(tournament, team)), 'POINTS')}
+            <div className="card-footer"><ShieldCheck size={15} />Scores are saved after every confirmed submission.</div>
+          </section>
+          <aside className="control-stack">
+            <section className="card">
+              <h2>Next step</h2>
+              <p>{tournament.stage === 'written' ? 'Enter the written exam counts and qualify the top teams.' : tournament.stage === 'seeding' ? 'Run each team’s one-minute turn, then build the semifinals.' : 'Run the matches below and record every correct answer.'}</p>
+              <div className="button-row">
+                {tournament.stage === 'written' && <button className="primary" onClick={() => navigate('written')}>Open written round</button>}
+                {tournament.stage === 'seeding' && <button className="primary" onClick={() => navigate('seeding')}>Open rapid-fire</button>}
+                {(tournament.stage === 'semifinal' || tournament.stage === 'third' || tournament.stage === 'final' || tournament.stage === 'complete') && <button className="primary" onClick={() => navigate('bracket')}>Open bracket</button>}
+                <button className="secondary" onClick={() => navigate('teams')}>Team devices</button>
+              </div>
+            </section>
+            <section className="card">
+              <h2>Team devices</h2>
+              <p className="helper">Give each team its own link. Only the recognized team can submit.</p>
+              <div className="button-row"><button className="secondary" onClick={() => navigate('teams')}><Users size={16} />Manage devices</button></div>
+            </section>
+          </aside>
+        </div>
+      </>
+    );
+  }
+
+  function writtenScreen() {
+    const tournament = data!.tournament;
+    const ranked = writtenRank(tournament.teams);
+    const count = Math.min(tournament.config.qualifiers, tournament.teams.length);
+    const tie = cutoffTie(ranked, count, (team) => writtenTotal(team.written));
+    const qualified = tournament.stage !== 'written';
+    return (
+      <>
+        <div className="heading">
+          <div>
+            <div className="eyebrow">ROUND 1 · PEN AND PAPER</div>
+            <h1>Written examination</h1>
+            <p>90 questions · {tournament.config.writtenMinutes} minutes. Enter the number of correct answers per difficulty; points are calculated automatically.</p>
+          </div>
+        </div>
+        {tie && !qualified && (
+          <div className="v2-warning">
+            <AlertTriangle size={20} />
+            <div><strong>A tie affects qualification.</strong><p>Use the official tiebreaker procedure, then choose the qualifiers manually if needed.</p></div>
+            <button className="secondary" onClick={() => { setManualQualify(true); setSelectedQualifiers(ranked.slice(0, count).map((team) => team.id)); }}>Choose manually</button>
+          </div>
+        )}
+        <section className="card">
+          <div className="card-header">
+            <div><h2>{qualified ? 'Qualified teams' : 'Score entry'}</h2><p>Easy = 1 point · Average = 3 points · Difficult = 5 points</p></div>
+            {!qualified && <button className="primary" onClick={() => act('qualify')} disabled={busy}>Qualify top {count}</button>}
+          </div>
+          <div className="table-wrap v2-written-table">
+            <table>
+              <thead><tr><th>TEAM</th><th>EASY</th><th>AVERAGE</th><th>DIFFICULT</th><th className="number">TOTAL</th><th /></tr></thead>
+              <tbody>
+                {ranked.map((team) => {
+                  const written = draft[team.id] ?? team.written;
+                  return (
+                    <tr key={team.id}>
+                      <td><div className="team-cell"><strong>{team.name}</strong>{team.seed !== null && <span className="leader">SEED {team.seed}</span>}</div></td>
+                      <td><input type="number" min={0} max={90} value={written.easy} disabled={qualified} onChange={(event) => setWrittenField(team.id, 'easy', Number(event.target.value))} aria-label={`${team.name} easy correct`} /></td>
+                      <td><input type="number" min={0} max={90} value={written.average} disabled={qualified} onChange={(event) => setWrittenField(team.id, 'average', Number(event.target.value))} aria-label={`${team.name} average correct`} /></td>
+                      <td><input type="number" min={0} max={90} value={written.difficult} disabled={qualified} onChange={(event) => setWrittenField(team.id, 'difficult', Number(event.target.value))} aria-label={`${team.name} difficult correct`} /></td>
+                      <td className="number score">{writtenTotal(written)}</td>
+                      <td><button className="icon-button" title="Save written score" aria-label={`Save ${team.name}`} onClick={() => act('written', { teamId: team.id, ...written })} disabled={busy || qualified}><Save size={17} /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {manualQualify && !qualified && (
+          <section className="card">
+            <h2>Choose qualifiers</h2>
+            <p className="helper">Select exactly {count} teams. The order below becomes the seeding order.</p>
+            <div className="v2-check-grid">
+              {ranked.map((team) => (
+                <label key={team.id} className="v2-check">
+                  <input type="checkbox" checked={selectedQualifiers.includes(team.id)} onChange={() => setSelectedQualifiers((current) => current.includes(team.id) ? current.filter((item) => item !== team.id) : [...current, team.id])} />
+                  <span>{team.name}</span>
+                  <small>{writtenTotal(team.written)} pts</small>
+                </label>
+              ))}
+            </div>
+            <button
+              className="primary"
+              disabled={busy || selectedQualifiers.length !== count}
+              onClick={() => {
+                const order = ranked.filter((team) => selectedQualifiers.includes(team.id)).map((team) => team.id);
+                void act('qualify', { teamIds: order }).then(() => navigate('seeding'));
+              }}
+            >Qualify selected</button>
+          </section>
+        )}
+      </>
+    );
+  }
+
+  function seedingScreen() {
+    const tournament = data!.tournament;
+    const qualified = tournament.teams.filter((team) => team.seed !== null).sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0));
+    const ranked = combinedRank(tournament);
+    const semifinalCount = tournament.config.semifinalists;
+    const tie = tournament.seeding.done && cutoffTie(ranked, semifinalCount, (team) => combinedTotal(tournament, team));
+    const liveRunning = !!tournament.live && tournament.live.status !== 'ended';
+    return (
+      <>
+        <div className="heading">
+          <div>
+            <div className="eyebrow">ROUND 2 · RAPID-FIRE</div>
+            <h1>Seeding round</h1>
+            <p>One minute per team. Tap correct or pass as the quizmaster reads. The question number advances automatically.</p>
+          </div>
+        </div>
+        {tournament.seeding.done && (
+          <div className="v2-warning success">
+            <Trophy size={20} />
+            <div><strong>Seeding complete.</strong><p>Build the semifinals with the top {semifinalCount} teams.</p></div>
+            {tie ? (
+              <button className="secondary" onClick={() => { setManualSemis(true); setSelectedSemis(ranked.slice(0, semifinalCount).map((team) => team.id)); }}>Choose semifinalists</button>
+            ) : (
+              <button className="primary" onClick={() => void act('buildBracket').then(() => navigate('bracket'))} disabled={busy}>Build semifinals</button>
+            )}
+          </div>
+        )}
+        <div className="overview-grid">
+          <section className="card leaderboard">
+            <div className="card-header"><div><h2>Combined standings</h2><p>Written score + 5 points per correct rapid-fire answer.</p></div></div>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>RANK</th><th>TEAM</th><th className="number">WRITTEN</th><th className="number">RAPID</th><th className="number">COMBINED</th></tr></thead>
+                <tbody>
+                  {ranked.map((team, index) => {
+                    const combined = combinedTotal(tournament, team);
+                    const rank = ranked.findIndex((item) => combinedTotal(tournament, item) === combined) + 1;
+                    const correct = tournament.seeding.results[team.id];
+                    return (
+                      <tr key={team.id}>
+                        <td><span className={'rank ' + (rank === 1 ? 'first' : '')}>{rank === 1 && combined > 0 ? <Trophy size={18} /> : String(rank).padStart(2, '0')}</span></td>
+                        <td><div className="team-cell"><span className="avatar" style={{ background: colors[index % 6] + '15', color: colors[index % 6] }}>{team.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><strong>{team.name}</strong>{team.seed !== null && <span className="leader">SEED {team.seed}</span>}</div></td>
+                        <td className="number">{writtenTotal(team.written)}</td>
+                        <td className="number">{correct === undefined ? '—' : `${correct} × ${tournament.config.rapidPoints}`}</td>
+                        <td className="number score">{combined}<small> pts</small></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <aside className="control-stack">
+            <section className="card">
+              <div className="card-header"><div><h2>Turn order</h2><p>Each team has a unique question set.</p></div></div>
+              <div className="v2-turn-list">
+                {qualified.map((team) => {
+                  const correct = tournament.seeding.results[team.id];
+                  const isLive = tournament.live?.type === 'rapidfire' && tournament.live.teamIds[0] === team.id && tournament.live.status !== 'ended';
+                  return (
+                    <div key={team.id} className="v2-turn-row">
+                      <div><strong>{team.name}</strong><small>{correct === undefined ? 'Not played' : `${correct} correct · ${correct * tournament.config.rapidPoints} pts`}</small></div>
+                      {isLive ? <span className="pill green">Live</span> : correct !== undefined ? (
+                        <div className="button-row">
+                          <span className="pill">Done</span>
+                          <button className="text-button" disabled={busy || liveRunning || tournament.seeding.done} onClick={() => { if (confirm(`Restart ${team.name}'s turn? The current result will be cleared.`)) void act('startTurn', { teamId: team.id }); }}>Redo</button>
+                        </div>
+                      ) : <button className="secondary" disabled={busy || liveRunning || tournament.seeding.done} onClick={() => act('startTurn', { teamId: team.id })}>Start</button>}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+            {tournament.live && tournament.live.type === 'rapidfire' && livePanel()}
+          </aside>
+        </div>
+        {manualSemis && tournament.seeding.done && (
+          <section className="card">
+            <h2>Choose semifinalists</h2>
+            <p className="helper">Select exactly {semifinalCount} teams. The ranking order sets the seeds.</p>
+            <div className="v2-check-grid">
+              {ranked.map((team) => (
+                <label key={team.id} className="v2-check">
+                  <input type="checkbox" checked={selectedSemis.includes(team.id)} onChange={() => setSelectedSemis((current) => current.includes(team.id) ? current.filter((item) => item !== team.id) : [...current, team.id])} />
+                  <span>{team.name}</span>
+                  <small>{combinedTotal(tournament, team)} pts</small>
+                </label>
+              ))}
+            </div>
+            <button
+              className="primary"
+              disabled={busy || selectedSemis.length !== semifinalCount}
+              onClick={() => {
+                const order = ranked.filter((team) => selectedSemis.includes(team.id)).map((team) => team.id);
+                void act('buildBracket', { teamIds: order }).then(() => navigate('bracket'));
+              }}
+            >Build semifinals</button>
+          </section>
+        )}
+      </>
+    );
+  }
+
+  function matchCard(matchKey: MatchKey) {
+    const tournament = data!.tournament;
+    const match = tournament.bracket[matchKey];
+    const live = tournament.live && tournament.live.matchKey === matchKey ? tournament.live : null;
+    const aScore = live && match.a ? livePoints(live, match.a) : match.scoreA;
+    const bScore = live && match.b ? livePoints(live, match.b) : match.scoreB;
+    const canStart = match.status === 'ready' && !live && data!.admin;
+    return (
+      <section key={matchKey} className="card v2-match-card">
+        <div className="card-header">
+          <div><h2>{keyLabel(matchKey)}</h2><p>{match.status === 'done' ? `Winner: ${teamName(tournament, match.winner)}` : match.status === 'ready' ? 'Ready to start' : 'Waiting for the previous round'}</p></div>
+          <span className={'pill ' + (live ? 'green' : '')}>{match.status === 'done' ? 'Final' : live ? (live.status === 'paused' ? 'Paused' : 'Live') : match.status === 'ready' ? 'Ready' : 'Pending'}</span>
+        </div>
+        <div className="v2-match-row"><span>{teamName(tournament, match.a)}</span><strong>{aScore}</strong></div>
+        <div className="v2-match-row"><span>{teamName(tournament, match.b)}</span><strong>{bScore}</strong></div>
+        {live && <p className="helper">Question {live.questionNo} · {live.armedTeamId ? `${teamName(tournament, live.armedTeamId)} is recognized` : 'Waiting for the flag judge'}</p>}
+        {canStart && <button className="primary wide" onClick={() => act('startMatch', { match: matchKey })} disabled={busy}>Start match</button>}
+        {live?.status === 'ended' && live.needsTiebreak && data!.admin && (
+          <button className="primary wide" onClick={() => act('startTiebreaker', { match: matchKey })} disabled={busy}>Start tiebreaker</button>
+        )}
+      </section>
+    );
+  }
+
+  function bracketScreen() {
+    const tournament = data!.tournament;
+    if (tournament.stage === 'written' || tournament.stage === 'seeding') {
+      const ranked = tournament.stage === 'written' ? writtenRank(tournament.teams) : combinedRank(tournament);
+      return (
+        <>
+          <div className="heading"><div><div className="eyebrow">KNOCKOUT STAGE</div><h1>Bracket</h1><p>Finish the seeding round to build the semifinals.</p></div></div>
+          <section className="card">
+            <h2>Current standings</h2>
+            {rankTable(ranked, (team) => (tournament.stage === 'written' ? writtenTotal(team.written) : combinedTotal(tournament, team)), 'POINTS')}
+          </section>
+        </>
+      );
+    }
+    const rank = tournament.seeding.rank;
+    const canPick = tournament.stage === 'semifinal' && rank.length === 4 && (!tournament.live || tournament.live.status === 'ended') && tournament.bracket.semifinal1.status === 'ready' && tournament.bracket.semifinal2.status === 'ready';
+    return (
+      <>
+        <div className="heading">
+          <div><div className="eyebrow">KNOCKOUT STAGE</div><h1>Bracket</h1><p>Every match starts at zero. Correct answers are worth {tournament.config.matchPoints} point.</p></div>
+          <div className="heading-actions"><a className="button secondary" href={url('board')} target="_blank" rel="noreferrer"><Monitor size={17} />Open scoreboard</a></div>
+        </div>
+        {canPick && (
+          <section className="card">
+            <h2>Highest seed chooses its opponent</h2>
+            <p className="helper">{teamName(tournament, rank[0])} chooses between the third- and fourth-ranked teams.</p>
+            <div className="button-row">
+              <button className="secondary" onClick={() => act('selectOpponent', { opponentTeamId: rank[2] })} disabled={busy}>{teamName(tournament, rank[0])} vs {teamName(tournament, rank[2])}</button>
+              <button className="secondary" onClick={() => act('selectOpponent', { opponentTeamId: rank[3] })} disabled={busy}>{teamName(tournament, rank[0])} vs {teamName(tournament, rank[3])}</button>
+            </div>
+          </section>
+        )}
+        <div className="v2-match-grid">
+          {matchCard('semifinal1')}
+          {matchCard('semifinal2')}
+          {matchCard('third')}
+          {matchCard('final')}
+        </div>
+        {tournament.live && livePanel()}
+        {tournament.stage === 'complete' && (
+          <section className="card v2-champion">
+            <Trophy size={40} />
+            <div><div className="eyebrow">CHAMPION</div><h2>{teamName(tournament, tournament.bracket.final.winner)}</h2><p>First runner-up: {teamName(tournament, tournament.bracket.final.loser)} · Second runner-up: {teamName(tournament, tournament.bracket.third.winner)}</p></div>
+          </section>
+        )}
+      </>
+    );
+  }
+
+  function teamsScreen() {
+    const tournament = data!.tournament;
+    return (
+      <>
+        <div className="heading">
+          <div><div className="eyebrow">DEVICE ACCESS</div><h1>Teams &amp; devices</h1><p>Each link is a bearer credential for one team. Give it only to that team’s neutral scorer.</p></div>
+        </div>
+        <div className="info-banner">
+          <ShieldCheck size={21} />
+          <p>Team devices can only submit for their own team, and only when the organizer recognizes them. Regenerating links revokes every previous link.</p>
+          <button className="secondary" disabled={busy} onClick={() => { if (confirm('Replace all team links? Existing links will stop working.')) void act('rotate'); }}>Regenerate links</button>
+        </div>
+        <div className="team-grid">
+          {tournament.teams.map((team, index) => (
+            <section className="card team-card" key={team.id}>
+              <span className="large-avatar" style={{ background: colors[index % 6] + '18', color: colors[index % 6] }}>{team.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}</span>
+              <h2>{team.name}</h2>
+              <p>{team.eliminated ? 'Eliminated' : team.seed !== null ? `Seed ${team.seed}` : 'Awaiting qualification'}</p>
+              {keys[team.id] ? (
+                <>
+                  <input readOnly value={url('team', team.id)} aria-label={`${team.name} device link`} onFocus={(event) => event.target.select()} />
+                  <div className="button-row">
+                    <button className="secondary" onClick={() => void navigator.clipboard.writeText(url('team', team.id)).then(() => { setNotice('Link copied'); setTimeout(() => setNotice(''), 2500); })}><Copy size={15} />Copy link</button>
+                    <a className="button primary" href={url('team', team.id)} target="_blank" rel="noreferrer">Open station</a>
+                  </div>
+                </>
+              ) : (
+                <p className="helper">Regenerate links to issue a device link on this browser.</p>
+              )}
+            </section>
+          ))}
+        </div>
+        <p className="footnote">Links are retained in this browser session. A regenerated link revokes the previous one.</p>
+      </>
+    );
+  }
+
+  function historyScreen() {
+    const tournament = data!.tournament;
+    return (
+      <>
+        <div className="heading"><div><div className="eyebrow">AUDIT TRAIL</div><h1>Every point, accounted for.</h1><p>Review every action from setup to the championship.</p></div></div>
+        {data!.admin ? (
+          <section className="card audit">
+            {[...tournament.audit].reverse().map((entry, index) => (
+              <div key={index}>
+                <span className="audit-icon">{entry.message.startsWith('Correction') ? <RotateCcw size={17} /> : <Check size={17} />}</span>
+                <p>{entry.message}</p>
+                <time>{new Date(entry.at).toLocaleString()}</time>
+              </div>
+            ))}
+          </section>
+        ) : (
+          <section className="card empty">Only the competition administrator can access this view.</section>
+        )}
+      </>
+    );
+  }
+
+  function organizerScreen() {
+    const tournament = data!.tournament;
+    const nav = [
+      ['overview', 'Overview', LayoutDashboard],
+      ['written', 'Written round', ListChecks],
+      ['seeding', 'Rapid-fire', Radio],
+      ['bracket', 'Bracket', Trophy],
+      ['teams', 'Teams & devices', Users],
+      ['history', 'History', History],
+    ] as const;
+    const activeLabel = nav.find(([value]) => value === view)?.[1] ?? 'Overview';
+    return (
+      <div className="app">
+        <aside className="sidebar">
+          <Link className="brand" href="/"><span className="brand-icon"><Hexagon size={25} /></span>quizbee<span className="brand-dot">.</span></Link>
+          <div className="workspace"><span className="workspace-icon"><Trophy size={18} /></span><div><strong>{data!.title}</strong><small>{STAGE_LABEL[tournament.stage]}</small></div></div>
+          <p className="nav-label">WORKSPACE</p>
+          <nav>
+            {nav.map(([value, label, Icon]) => (
+              <button key={value} className={view === value ? 'active' : ''} onClick={() => navigate(value)}><Icon size={19} />{label}{value === 'teams' && <span className="nav-count">{tournament.teams.length}</span>}</button>
+            ))}
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="tip"><ShieldCheck size={22} /><strong>Fair play, built in.</strong><p>Server-timed rounds. One result per team. Every correction recorded.</p></div>
+            <button className="text-button" onClick={() => (location.href = '/')}><Plus size={17} />New competition</button>
+            <div className="profile"><span>Q</span><div><strong>Event organizer</strong><small>Competition workspace</small></div></div>
+          </div>
+        </aside>
+        <div className="main">
+          <header className="topbar">
+            <div className="breadcrumb">Competition room<ChevronRight size={14} /><strong>{activeLabel}</strong></div>
+            <div className="v2-top-actions">
+              {tournament.live && <span className={'pill ' + (tournament.live.status === 'paused' ? '' : 'green')}><Clock size={14} />{tournament.live.type === 'tiebreaker' ? 'Sudden death' : fmt(remaining)}</span>}
+              <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Connected · syncs every 2s' : 'Connecting / offline'}</span>
+            </div>
+          </header>
+          <main className="content">
+            {error && <div className="alert" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
+            {notice && <div className="toast" role="status"><Check size={17} />{notice}</div>}
+            {view === 'overview' && overviewScreen()}
+            {view === 'written' && writtenScreen()}
+            {view === 'seeding' && seedingScreen()}
+            {view === 'bracket' && bracketScreen()}
+            {view === 'teams' && teamsScreen()}
+            {view === 'history' && historyScreen()}
+          </main>
+          <footer><span>quizbee<span className="green-text">.</span></span><p>Made for fair play. Built for the big moment.</p></footer>
+        </div>
+      </div>
+    );
+  }
+
+  function teamScreen() {
+    const tournament = data!.tournament;
+    const team = tournament.teams.find((item) => item.id === data!.teamId);
+    if (!team) {
+      return (
+        <div className="app">
+          <div className="main">
+            <header className="topbar"><div className="breadcrumb">Judge station<ChevronRight size={14} /><strong>Team access</strong></div></header>
+            <main className="content">
+              <section className="card empty"><ShieldCheck size={36} /><h2>A team link is required</h2><p>Ask the organizer for this team’s device link.</p></section>
+            </main>
+          </div>
+        </div>
+      );
+    }
+    const correct = tournament.seeding.results[team.id];
+    const inLive = tournament.live?.teamIds.includes(team.id) ?? false;
+    return (
+      <div className="app">
+        <div className="main">
+          <header className="topbar">
+            <div className="breadcrumb">Judge station<ChevronRight size={14} /><strong>{team.name}</strong></div>
+            <div className="v2-top-actions">
+              {tournament.live && <span className={'pill ' + (tournament.live.status === 'paused' ? '' : 'green')}><Clock size={14} />{tournament.live.type === 'tiebreaker' ? 'Sudden death' : fmt(remaining)}</span>}
+              <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Connected' : 'Offline'}</span>
+            </div>
+          </header>
+          <main className="content">
+            {error && <div className="alert" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
+            {notice && <div className="toast" role="status"><Check size={17} />{notice}</div>}
+            <div className="heading">
+              <div><div className="eyebrow">YOUR TEAM. YOUR CALL.</div><h1>{team.name}</h1><p>{STAGE_DESC[tournament.stage]}</p></div>
+              <span className="heading-symbol"><Trophy size={38} /></span>
+            </div>
+            <div className="stats">
+              <div className="stat"><div><span>Written score</span><strong>{writtenTotal(team.written)}</strong></div><ListChecks /></div>
+              <div className="stat"><div><span>Rapid-fire</span><strong>{correct === undefined ? '—' : correct}</strong></div><Radio /></div>
+              <div className="stat"><div><span>Combined</span><strong>{combinedTotal(tournament, team)}</strong></div><Trophy /></div>
+              <div className="stat"><div><span>Status</span><strong className="v2-stat-text">{team.eliminated ? 'Eliminated' : team.seed !== null ? `Seed ${team.seed}` : 'Pending'}</strong></div><Flag /></div>
+            </div>
+            {inLive ? livePanel() : (
+              <section className="card empty">
+                <Clock size={36} />
+                <h2>{tournament.live ? 'Another team is playing' : 'Waiting for the organizer'}</h2>
+                <p>{tournament.live ? 'Your station will activate when your team is recognized.' : 'The next round has not started yet.'}</p>
+              </section>
+            )}
+            <section className="card">
+              <h2>Your results</h2>
+              <div className="v2-device-results">
+                <div><span>Written</span><strong>{writtenTotal(team.written)} pts</strong></div>
+                <div><span>Rapid-fire correct</span><strong>{correct ?? 0}</strong></div>
+                <div><span>Combined</span><strong>{combinedTotal(tournament, team)} pts</strong></div>
+              </div>
+            </section>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  function boardScreen() {
+    const tournament = data!.tournament;
+    const live = tournament.live;
+    const ranked = tournament.stage === 'written' ? writtenRank(tournament.teams) : combinedRank(tournament);
+    return (
+      <div className="app presentation">
+        <div className="main">
+          <header className="topbar">
+            <div className="breadcrumb">Live scoreboard<ChevronRight size={14} /><strong>{data!.title}</strong></div>
+            <div className="v2-top-actions">
+              {live && <span className={'pill ' + (live.status === 'paused' ? '' : 'green')}><Clock size={14} />{live.type === 'tiebreaker' ? 'Sudden death' : fmt(remaining)}</span>}
+              <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Live' : 'Offline'}</span>
+              <button className="secondary" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}><Maximize2 size={16} />Full screen</button>
+            </div>
+          </header>
+          <main className="content">
+            <div className="heading">
+              <div><div className="eyebrow">{STAGE_LABEL[tournament.stage].toUpperCase()}</div><h1>{data!.title}</h1><p>{STAGE_DESC[tournament.stage]}</p></div>
+            </div>
+            {live && livePanel(false)}
+            {tournament.stage === 'written' || tournament.stage === 'seeding' ? (
+              <section className="card leaderboard">
+                <div className="card-header"><div><h2>{tournament.stage === 'written' ? 'Written standings' : 'Combined standings'}</h2><p>Equal totals share the same rank.</p></div></div>
+                {rankTable(ranked, (team) => (tournament.stage === 'written' ? writtenTotal(team.written) : combinedTotal(tournament, team)), 'POINTS')}
+              </section>
+            ) : (
+              <>
+                <div className="v2-match-grid">{matchCard('semifinal1')}{matchCard('semifinal2')}{matchCard('third')}{matchCard('final')}</div>
+                {tournament.stage === 'complete' && (
+                  <section className="card v2-champion">
+                    <Trophy size={40} />
+                    <div><div className="eyebrow">CHAMPION</div><h2>{teamName(tournament, tournament.bracket.final.winner)}</h2><p>First runner-up: {teamName(tournament, tournament.bracket.final.loser)} · Third place: {teamName(tournament, tournament.bracket.third.winner)}</p></div>
+                  </section>
+                )}
+              </>
+            )}
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ready) {
+    return <div className="app"><div className="main"><main className="content"><p>Loading…</p></main></div></div>;
+  }
+  if (!id) return creationScreen();
+  if (!data) {
+    return (
+      <div className="app">
+        <div className="main">
+          <header className="topbar"><div className="breadcrumb">Competition room<ChevronRight size={14} /><strong>Loading</strong></div></header>
+          <main className="content">
+            {error && <div className="alert" role="alert">{error}{error.startsWith('Sign in') && <a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in</a>}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
+            <p>Loading competition…</p>
+          </main>
+        </div>
+      </div>
+    );
+  }
+  if (view === 'board') return boardScreen();
+  if (view === 'team') return teamScreen();
+  return organizerScreen();
 }

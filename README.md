@@ -1,25 +1,27 @@
 # QuizBee
 
-A server-backed quiz competition scoring app built with React/Vinext and Cloudflare D1.
+A server-timed quiz tournament app for school-style competitions, built with React/Vinext and Cloudflare D1.
 
-## Event flow
-1. Sign in and create a competition with 2–30 teams. Configure the three rounds before creation.
-2. Teams & judges provides team-scoped judge links. Each link is a bearer credential: give it only to that team's judge. Site-level visitor access must also permit the judge to visit; new Sites are owner-private.
-3. Open scoring for the current question. Judges submit Correct, Incorrect, or No answer. The server calculates the points; judges cannot enter arbitrary totals.
-4. The scoreboard polls the shared database every two seconds. Internet access is required; offline submissions are not queued. If a save is uncertain, reconnect and inspect the recorded result before retrying.
-5. Lock the question after every team has a result, then advance. Finish after the final question.
-6. Score history supports reason-required corrections, including missing results. Export scores produces per-team, per-question CSV.
+## Tournament flow
+1. Sign in and create a competition with 4–64 uniquely named teams. The organizer sets the written qualifier count (8 by default, minimum 4). The top four always advance from seeding.
+2. **Written exam.** Enter each team's correct counts for Easy, Average, and Difficult questions. The server scores them at 1, 3, and 5 points. The top qualifiers advance; their written scores carry into seeding.
+3. **Rapid-fire seeding.** Each qualifier gets one 60-second turn with a unique question set. Correct answers are worth 5. The combined total is written score + rapid-fire × 5. The top four advance, and seeding points are not carried further.
+4. **Semifinals.** Two three-minute matches, seeded 1v4 and 2v3. Correct answers are worth 1. Flag/steal scoring is supported. Match scores start at zero.
+5. **Third place and championship.** Three minutes for third place and five minutes for the final, each starting at zero. Ties trigger a sudden-death tiebreaker.
+6. The organizer console controls the stage, clock, current question number, scoring, pauses, and corrections. Each team has its own device link and can only submit for its own team when active. A public scoreboard shows the live state.
 
-Equal scores share a competition rank (1, 1, 3). No deductions or automatic elimination. Tie-breaking is not automated in this version. Round and team configuration are fixed after creation.
+The server is authoritative for timers and scoring. Devices poll every two seconds and need internet access; offline submissions are not queued. Question text is not stored — the app tracks question numbers only.
 
-The competition creator is the administrator, identified by the trusted Sites identity header. Judge links authorize one team. Raw links are retained in organizer sessionStorage; the database stores SHA-256 hashes. Regenerating links revokes previous links. Score entries are unique by question/team. Optimistic revision updates prevent concurrent judges from overwriting one another.
+## Data and legacy events
+Events live in the existing `events` table. New events store a version 2 tournament document; no destructive migration is required. Events created by the earlier scoring model remain readable and open in the legacy interface at `/legacy?event=...`. Team links are stored as SHA-256 hashes; regenerating links revokes the old ones. Updates use optimistic revisions so concurrent devices cannot overwrite one another.
 
 ## Development
-- `npm run dev` runs local preview; use its normal sign-in link for the supplied local mock identity.
+- `npm run dev` runs the local preview; use its normal sign-in link for the supplied local mock identity.
 - `npm run db:generate` generates migrations after schema changes.
 - `npx tsc --noEmit` checks types.
-- `node --experimental-strip-types --test tests/scoring.test.mjs` tests scoring invariants.
-- `node tests/api-smoke.mjs` tests a running local preview (creates test-only competitions in local D1).
-- Sites build helper produces deployment output. Apply generated migrations to local D1 before testing API routes.
+- `npm run lint` checks the app.
+- `node --experimental-strip-types --test tests/tournament.test.mjs tests/scoring.test.mjs` runs the tournament and legacy scoring tests.
+- `node tests/api-smoke.mjs` exercises a running local preview (creates test-only competitions in local D1).
+- Apply generated migrations to local D1 before testing API routes.
 
 Production authentication is supplied by Sites. Do not expose a standalone Worker deployment without a trusted identity boundary. Local and production databases are separate; test competitions are not deployed.
