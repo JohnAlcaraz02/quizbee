@@ -9,7 +9,6 @@ import {
   Clock,
   Copy,
   Flag,
-  Hexagon,
   History,
   LayoutDashboard,
   ListChecks,
@@ -82,6 +81,27 @@ const STAGE_DESC: Record<Stage, string> = {
   final: 'The semifinal winners play for the championship.',
   complete: 'Every match is final. Review the results or export the audit trail.',
 };
+function Bee({ size = 44, className }: { size?: number; className?: string }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <defs><clipPath id="qb-bee-body"><ellipse cx="29" cy="39" rx="19" ry="16" /></clipPath></defs>
+      <ellipse cx="25" cy="17" rx="9" ry="12.5" transform="rotate(-28 25 17)" fill="#e6f6ff" stroke="#24124f" strokeWidth="2.5" />
+      <ellipse cx="38" cy="16" rx="8.5" ry="11.5" transform="rotate(18 38 16)" fill="#e6f6ff" stroke="#24124f" strokeWidth="2.5" />
+      <path d="M11 39 L4 41 L11 43Z" fill="#24124f" />
+      <ellipse cx="29" cy="39" rx="19" ry="16" fill="#ffc21a" />
+      <g clipPath="url(#qb-bee-body)" fill="#24124f"><rect x="17" y="20" width="6" height="40" /><rect x="29" y="20" width="6" height="40" /></g>
+      <ellipse cx="29" cy="39" rx="19" ry="16" fill="none" stroke="#24124f" strokeWidth="2.5" />
+      <path d="M44 25 Q41 15 36 12" stroke="#24124f" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M51 25 Q55 16 60 15" stroke="#24124f" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <circle cx="36" cy="12" r="2.4" fill="#24124f" /><circle cx="60" cy="15" r="2.4" fill="#24124f" />
+      <circle cx="48" cy="35" r="12" fill="#ffd54a" stroke="#24124f" strokeWidth="2.5" />
+      <circle cx="44.5" cy="33" r="2" fill="#24124f" /><circle cx="51.5" cy="33" r="2" fill="#24124f" />
+      <circle cx="42" cy="38.5" r="2.2" fill="#ff8fb3" opacity=".8" /><circle cx="55" cy="38.5" r="2.2" fill="#ff8fb3" opacity=".8" />
+      <path d="M45 39 Q48 42 51 39" stroke="#24124f" strokeWidth="2" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 const colors = ['#e05a10', '#5b2fc9', '#b98500', '#9b3fc4', '#2a8fc0', '#d24a7a'];
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
 const fmt = (ms: number) => {
@@ -275,7 +295,7 @@ export default function Home() {
       <div className="app">
         <aside className="sidebar">
           <Link className="brand" href="/">
-            <span className="brand-icon"><Hexagon size={25} /></span>Quiz<span className="brand-dot">Bee</span>
+            <Bee size={46} className="brand-bee" />Quiz<span className="brand-dot">Bee</span>
           </Link>
           <div className="workspace">
             <span className="workspace-icon"><Trophy size={18} /></span>
@@ -287,6 +307,7 @@ export default function Home() {
           </nav>
           <div className="sidebar-bottom">
             <div className="tip">
+              <Bee size={58} className="tip-bee" />
               <ShieldCheck size={22} />
               <strong>Fair play, built in.</strong>
               <p>Every result is server-timed, scoped to one team, and recorded in the audit trail.</p>
@@ -902,7 +923,7 @@ export default function Home() {
     return (
       <div className="app">
         <aside className="sidebar">
-          <Link className="brand" href="/"><span className="brand-icon"><Hexagon size={25} /></span>Quiz<span className="brand-dot">Bee</span></Link>
+          <Link className="brand" href="/"><Bee size={46} className="brand-bee" />Quiz<span className="brand-dot">Bee</span></Link>
           <div className="workspace"><span className="workspace-icon"><Trophy size={18} /></span><div><strong>{data!.title}</strong><small>{STAGE_LABEL[tournament.stage]}</small></div></div>
           <p className="nav-label">WORKSPACE</p>
           <nav>
@@ -911,7 +932,7 @@ export default function Home() {
             ))}
           </nav>
           <div className="sidebar-bottom">
-            <div className="tip"><ShieldCheck size={22} /><strong>Fair play, built in.</strong><p>Server-timed rounds. One result per team. Every correction recorded.</p></div>
+            <div className="tip"><Bee size={58} className="tip-bee" /><ShieldCheck size={22} /><strong>Fair play, built in.</strong><p>Server-timed rounds. One result per team. Every correction recorded.</p></div>
             <button className="text-button" onClick={() => (location.href = '/')}><Plus size={17} />New competition</button>
             <div className="profile"><span>Q</span><div><strong>Event organizer</strong><small>Competition workspace</small></div></div>
           </div>
