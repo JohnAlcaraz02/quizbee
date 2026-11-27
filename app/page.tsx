@@ -301,7 +301,7 @@ export default function Home() {
             {error && (
               <div className="alert" role="alert">
                 {error}
-                {error.startsWith('Sign in') && <a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in</a>}
+                {error.startsWith('Sign in') && <a className="button secondary" href="/login" target="_top">Sign in</a>}
                 <button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button>
               </div>
             )}
@@ -904,7 +904,7 @@ export default function Home() {
         <div className="main">
           <header className="topbar">
             <div className="breadcrumb"><span className="crumb-root">Competition room</span><ChevronRight size={14} className="crumb-root" /><strong>{activeLabel}</strong></div>
-            <div className="v2-top-actions">
+            <div className="v2-top-actions"><form action="/api/auth/logout" method="post"><button className="secondary" type="submit">Sign out</button></form>
               {tournament.live && <span className={'pill ' + (tournament.live.status === 'running' ? 'green' : '')}><Clock size={14} />{clockLabel(tournament.live)}</span>}
               <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? <>Connected<span className="sync-detail"> · syncs every 2s</span></> : 'Connecting / offline'}</span>
             </div>
@@ -1030,7 +1030,7 @@ export default function Home() {
         <div className="main">
           <header className="topbar"><div className="breadcrumb"><span className="crumb-root">Competition room</span><ChevronRight size={14} className="crumb-root" /><strong>Loading</strong></div></header>
           <main className="content">
-            {error && <div className="alert" role="alert">{error}{error.startsWith('Sign in') && <a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in</a>}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
+            {error && <div className="alert" role="alert">{error}{error.startsWith('Sign in') && <a className="button secondary" href="/login" target="_top">Sign in</a>}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
             <p>Loading competition…</p>
           </main>
         </div>

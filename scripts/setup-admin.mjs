@@ -1,0 +1,15 @@
+import { randomBytes, scryptSync } from 'node:crypto';
+import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
+import { appendFile } from 'node:fs/promises';
+if (!process.stdin.isTTY) throw new Error('Run this interactively in your terminal. Password input is hidden.');
+let hidden = false;
+const output = new Writable({write(chunk,encoding,done){if(!hidden)process.stdout.write(chunk);done();}});
+const rl=createInterface({input:process.stdin,output,terminal:true});
+process.stdout.write('Choose an organizer password (at least 12 characters): ');hidden=true;
+const password=await rl.question('');hidden=false;process.stdout.write('\n');rl.close();
+if(password.length<12)throw new Error('Use at least 12 characters.');
+const salt=randomBytes(16).toString('hex');
+const hash=`scrypt:${salt}:${scryptSync(password,salt,64).toString('hex')}`;
+await appendFile('.env.local',`\nADMIN_PASSWORD_HASH=${hash}\nSESSION_SECRET=${randomBytes(32).toString('hex')}\nADMIN_USER_ID=organizer\n`,{mode:0o600});
+console.log('Saved authentication settings to ignored .env.local. Add these values to Vercel environment variables without sharing them in chat.');

@@ -25,3 +25,21 @@ Events live in the existing `events` table. New events store a version 2 tournam
 - Apply generated migrations to local D1 before testing API routes.
 
 Production authentication is supplied by Sites. Do not expose a standalone Worker deployment without a trusted identity boundary. Local and production databases are separate; test competitions are not deployed.
+
+## Vercel deployment (deploy/vercel branch)
+
+This branch runs standard Next.js on Vercel with PostgreSQL. Sites/Cloudflare authentication headers are never trusted. An organizer password creates a signed, HttpOnly, 12-hour session; team links retain their existing scoped scoring behavior.
+
+1. Authenticate with Vercel CLI, inspect your teams/projects, and link this checkout to the intended QuizBee project.
+2. Provision a dedicated Postgres database through Vercel Storage (Neon or another Postgres provider). Configure `DATABASE_URL` in the project; optionally use `DATABASE_URL_POOLED` for request traffic. Use separate databases for preview/development.
+3. Run `npm run setup:admin` in your local terminal. It hides password input and writes the hash and a random session secret to ignored `.env.local`. Add `ADMIN_PASSWORD_HASH`, `SESSION_SECRET`, and `ADMIN_USER_ID` to Vercel environment variables. Never commit `.env.local` or share these values in chat.
+4. Verify the Vercel project and environment values, then deploy. `vercel.json` selects Next.js and `npm run vercel-build`. That command applies the idempotent Postgres schema migration before building. Missing database configuration fails the deployment instead of publishing an unusable scoreboard.
+5. Open `/login`, enter the organizer password, create a tournament, and distribute the team links. Judges do not need the organizer password.
+
+Use `npm run build` for the framework build, `npm test` for scoring/auth/database checks, and `node --experimental-strip-types tests/vercel-smoke.mjs` for an isolated production-server integration test. The test uses an in-memory Postgres-compatible database on loopback and never touches hosted competition data.
+
+`npm run db:migrate` is the Postgres migration command. The original `drizzle/` SQL files are retained as historical D1 migration records and must not be applied to Postgres. New Postgres migrations belong in `db/migrations/`.
+
+Existing Sites competitions are **not automatically copied**. The old hosted app remains intact. Migrate a trusted export of the original `events` rows into Postgres before switching an ongoing competition, retaining IDs and key hashes and mapping its owner to `ADMIN_USER_ID`. Team links then need the new origin; never expose an unauthenticated database export endpoint.
+
+Changing `ADMIN_PASSWORD_HASH` or `SESSION_SECRET` invalidates existing organizer sessions. Judge link rotation is separate. Password sign-in is rate limited in the database across serverless instances.

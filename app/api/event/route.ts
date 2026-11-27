@@ -1,4 +1,5 @@
-import { env } from 'cloudflare:workers';
+import { database } from '../../../db';
+import { getOrganizer, sameOrigin } from '../../../lib/auth';
 import { applyAction, type Competition } from '../../../lib/scoring';
 import {
   applyTournamentAction,
@@ -12,6 +13,7 @@ import {
 } from '../../../lib/tournament';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 const response = (x: unknown, status = 200) =>
   Response.json(x, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -60,12 +62,12 @@ function sanitizeConfig(raw: unknown, teamCount: number): Partial<Config> {
 }
 
 export async function GET(req: Request) {
-  const user = req.headers.get('oai-authenticated-user-id');
+  const user = await getOrganizer(req);
   const id = new URL(req.url).searchParams.get('id');
 
   if (!id) {
     if (!user) return response({ error: 'Sign in to manage competitions.' }, 401);
-    const rows = await env.DB!.prepare('SELECT id,title,data FROM events WHERE owner=? ORDER BY rowid DESC LIMIT 30')
+    const rows = await database.prepare('SELECT id,title,data FROM events WHERE owner=? ORDER BY rowid DESC LIMIT 30')
       .bind(user)
       .all<EventRow>();
     const events = rows.results.map((row) => {
@@ -80,7 +82,7 @@ export async function GET(req: Request) {
     return response({ events });
   }
 
-  const row = await env.DB!.prepare('SELECT * FROM events WHERE id=?').bind(id).first<Row>();
+  const row = await database.prepare('SELECT * FROM events WHERE id=?').bind(id).first<Row>();
   if (!row) return response({ error: 'Competition not found.' }, 404);
 
   const data = JSON.parse(row.data) as unknown;
@@ -94,7 +96,7 @@ export async function GET(req: Request) {
     let revision = row.revision;
     const now = Date.now();
     if (settle(t, now)) {
-      const updated = await env.DB!
+      const updated = await database
         .prepare('UPDATE events SET data=?, revision=revision+1 WHERE id=? AND revision=?')
         .bind(JSON.stringify(t), id, revision)
         .run();
@@ -132,12 +134,12 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    if (req.headers.get('origin') && req.headers.get('origin') !== new URL(req.url).origin) {
+    if (req.headers.get('origin') && !sameOrigin(req)) {
       return response({ error: 'Invalid request origin.' }, 403);
     }
 
     const body = (await req.json()) as Record<string, unknown>;
-    const user = req.headers.get('oai-authenticated-user-id');
+    const user = await getOrganizer(req);
 
     if (body.action === 'create') {
       if (!user) return response({ error: 'Sign in to create a competition.' }, 401);
@@ -168,7 +170,7 @@ export async function POST(req: Request) {
         }),
       );
       const tournament = createTournament(teams, config, Date.now());
-      await env.DB!
+      await database
         .prepare('INSERT INTO events(id,owner,title,data,revision) VALUES(?,?,?,?,0)')
         .bind(id, user, title, JSON.stringify(tournament))
         .run();
@@ -181,7 +183,7 @@ export async function POST(req: Request) {
     const h = key ? await hash(key) : '';
 
     for (let attempt = 0; attempt < 6; attempt++) {
-      const row = await env.DB!.prepare('SELECT * FROM events WHERE id=?').bind(id).first<Row>();
+      const row = await database.prepare('SELECT * FROM events WHERE id=?').bind(id).first<Row>();
       if (!row) return response({ error: 'Competition not found.' }, 404);
 
       const data = JSON.parse(row.data) as unknown;
@@ -199,7 +201,7 @@ export async function POST(req: Request) {
             team.keyHash = await hash(keys[team.id]);
           }
           t.audit.push({ at: Date.now(), message: 'Team device links regenerated. Previous links revoked.' });
-          const updated = await env.DB!
+          const updated = await database
             .prepare('UPDATE events SET data=?, revision=revision+1 WHERE id=? AND revision=?')
             .bind(JSON.stringify(t), id, row.revision)
             .run();
@@ -212,7 +214,7 @@ export async function POST(req: Request) {
         } catch (error) {
           return response({ error: (error as Error).message }, 409);
         }
-        const updated = await env.DB!
+        const updated = await database
           .prepare('UPDATE events SET data=?, revision=revision+1 WHERE id=? AND revision=?')
           .bind(JSON.stringify(t), id, row.revision)
           .run();
@@ -239,7 +241,7 @@ export async function POST(req: Request) {
         }
       }
 
-      const updated = await env.DB!
+      const updated = await database
         .prepare('UPDATE events SET data=?, revision=revision+1 WHERE id=? AND revision=?')
         .bind(JSON.stringify(s), id, row.revision)
         .run();

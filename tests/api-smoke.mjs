@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
-const base = process.env.TEST_URL || 'http://127.0.0.1:5173';
+const base = process.env.TEST_URL || 'http://127.0.0.1:3000';
+if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw new Error('Smoke tests create fixtures and must run on localhost.');
+const login = await fetch(base+'/api/auth/login', {method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify({password:process.env.TEST_ORGANIZER_PASSWORD})});
+assert.equal(login.status,200,'Organizer test login failed');
+const cookie=login.headers.get('set-cookie').split(';')[0];
 const call = async (body, admin = false, key = '') => {
   const response = await fetch(base + '/api/event', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(admin ? { Cookie: '__sites_local_auth=1' } : {}),
+      ...(admin ? { Cookie: cookie } : {}),
       ...(key ? { 'x-judge-key': key } : {}),
     },
     body: JSON.stringify(body),
