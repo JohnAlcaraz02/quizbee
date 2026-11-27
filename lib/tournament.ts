@@ -43,6 +43,8 @@ export type BracketMatch = {
   status: 'pending' | 'ready' | 'done';
   scoreA: number;
   scoreB: number;
+  /** True when the regulation score was tied and sudden death decided the winner. */
+  tiebreak?: boolean;
 };
 export type Stage = 'written' | 'seeding' | 'semifinal' | 'third' | 'final' | 'complete';
 export type Config = {
@@ -284,10 +286,14 @@ function finalizeMatch(t: Tournament, now: number, forcedWinner?: string): void 
   const key = live.matchKey;
   const match = t.bracket[key];
   const [a, b] = live.teamIds;
-  const aScore = livePoints(live, a);
-  const bScore = livePoints(live, b);
+  // A tiebreaker keeps the tied regulation score; sudden-death points are not added to it.
+  const suddenDeath = live.type === 'tiebreaker';
+  const aScore = suddenDeath ? match.scoreA : livePoints(live, a);
+  const bScore = suddenDeath ? match.scoreB : livePoints(live, b);
   const winner = forcedWinner ?? (aScore > bScore ? a : bScore > aScore ? b : null);
   if (!winner) {
+    match.scoreA = aScore;
+    match.scoreB = bScore;
     live.winner = null;
     live.needsTiebreak = true;
     t.audit.push({
@@ -302,11 +308,14 @@ function finalizeMatch(t: Tournament, now: number, forcedWinner?: string): void 
   match.status = 'done';
   match.scoreA = aScore;
   match.scoreB = bScore;
+  match.tiebreak = suddenDeath;
   live.winner = winner;
   live.needsTiebreak = false;
   t.audit.push({
     at: now,
-    message: `${keyLabel(key)}: ${teamName(t, winner)} wins ${Math.max(aScore, bScore)}-${Math.min(aScore, bScore)}.`,
+    message: suddenDeath
+      ? `${keyLabel(key)}: ${teamName(t, winner)} wins in sudden death after a ${aScore}-${bScore} tie.`
+      : `${keyLabel(key)}: ${teamName(t, winner)} wins ${Math.max(aScore, bScore)}-${Math.min(aScore, bScore)}.`,
   });
   advanceBracket(t, now);
 }

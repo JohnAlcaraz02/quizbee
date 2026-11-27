@@ -83,6 +83,7 @@ const STAGE_DESC: Record<Stage, string> = {
   complete: 'Every match is final. Review the results or export the audit trail.',
 };
 const colors = ['#116650', '#5268c5', '#b97425', '#9457b1', '#228b9e', '#bb5571'];
+const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
 const fmt = (ms: number) => {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
@@ -293,7 +294,7 @@ export default function Home() {
         </aside>
         <div className="main">
           <header className="topbar">
-            <div className="breadcrumb">Competition room<ChevronRight size={14} /><strong>New competition</strong></div>
+            <div className="breadcrumb"><span className="crumb-root">Competition room</span><ChevronRight size={14} className="crumb-root" /><strong>New competition</strong></div>
             <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Connected' : 'Connecting / offline'}</span>
           </header>
           <main className="content">
@@ -383,14 +384,20 @@ export default function Home() {
     );
   }
 
-  function livePanel(showControls = true) {
+  function clockLabel(live: { status: string; type: string }) {
+    if (live.status === 'ended') return 'Ended';
+    if (live.type === 'tiebreaker') return 'Sudden death';
+    return live.status === 'paused' ? `Paused · ${fmt(remaining)}` : fmt(remaining);
+  }
+
+  function livePanel(showControls = true, asTeam = false) {
     const tournament = data!.tournament;
     const live = tournament.live;
     if (!live) return null;
     const active = live.teamIds;
-    const armed = live.armedTeamId;
+    const armed = live.status === 'ended' ? null : live.armedTeamId;
     const running = live.status === 'running' && remaining > 0;
-    const isAdmin = data!.admin;
+    const isAdmin = data!.admin && !asTeam;
     const self = data!.teamId;
     const points = live.type === 'rapidfire' ? tournament.config.rapidPoints : tournament.config.matchPoints;
     const question = live.type === 'rapidfire' ? (live.questionNos[active[0]] ?? live.questionNo) : live.questionNo;
@@ -428,7 +435,7 @@ export default function Home() {
               return (
                 <div key={teamId} className={'v2-live-team ' + (armed === teamId ? 'armed' : '')}>
                   <span>{teamName(tournament, teamId)}</span>
-                  <strong>{live.type === 'rapidfire' ? `${score} correct` : `${score} pts`}</strong>
+                  <strong>{live.type === 'rapidfire' ? `${score} correct` : pts(score)}</strong>
                   {armed === teamId && <small>Recognized</small>}
                 </div>
               );
@@ -451,7 +458,7 @@ export default function Home() {
         {showControls && running && !canScore && !isAdmin && <p className="helper">Wait until the organizer recognizes your team.</p>}
         {showControls && live.status === 'paused' && <p className="helper">Clock paused. Resume when the room is ready.</p>}
         {showControls && live.status === 'ended' && <p className="helper">This round has ended. Record the result or start the next one.</p>}
-        {showControls && isAdmin && (
+        {showControls && isAdmin && live.status !== 'ended' && (
           <div className="v2-live-controls">
             {live.type !== 'rapidfire' && active.map((teamId) => (
               <button key={teamId} className={'secondary ' + (armed === teamId ? 'active' : '')} onClick={() => act('arm', { teamId })} disabled={busy}>
@@ -522,7 +529,7 @@ export default function Home() {
             <div className="card-footer"><ShieldCheck size={15} />Scores are saved after every confirmed submission.</div>
           </section>
           <aside className="control-stack">
-            <section className="card">
+            <section className="card v2-pad">
               <h2>Next step</h2>
               <p>{tournament.stage === 'written' ? 'Enter the written exam counts and qualify the top teams.' : tournament.stage === 'seeding' ? 'Run each team’s one-minute turn, then build the semifinals.' : 'Run the matches below and record every correct answer.'}</p>
               <div className="button-row">
@@ -532,7 +539,7 @@ export default function Home() {
                 <button className="secondary" onClick={() => navigate('teams')}>Team devices</button>
               </div>
             </section>
-            <section className="card">
+            <section className="card v2-pad">
               <h2>Team devices</h2>
               <p className="helper">Give each team its own link. Only the recognized team can submit.</p>
               <div className="button-row"><button className="secondary" onClick={() => navigate('teams')}><Users size={16} />Manage devices</button></div>
@@ -725,18 +732,31 @@ export default function Home() {
     const tournament = data!.tournament;
     const match = tournament.bracket[matchKey];
     const live = tournament.live && tournament.live.matchKey === matchKey ? tournament.live : null;
-    const aScore = live && match.a ? livePoints(live, match.a) : match.scoreA;
-    const bScore = live && match.b ? livePoints(live, match.b) : match.scoreB;
+    const inPlay = live?.type === 'match' && live.status !== 'ended';
+    const aScore = inPlay && match.a ? livePoints(live!, match.a) : match.scoreA;
+    const bScore = inPlay && match.b ? livePoints(live!, match.b) : match.scoreB;
     const canStart = match.status === 'ready' && !live && data!.admin;
+    const status =
+      match.status === 'done'
+        ? `Winner: ${teamName(tournament, match.winner)}${match.tiebreak ? ' (sudden death)' : ''}`
+        : live?.type === 'tiebreaker'
+          ? `Tied ${aScore}–${bScore} · sudden-death tiebreaker`
+          : live?.needsTiebreak
+            ? `Tied ${aScore}–${bScore} · tiebreaker required`
+            : live
+              ? live.status === 'paused' ? 'Paused' : 'In progress'
+              : match.status === 'ready'
+                ? 'Ready to start'
+                : 'Waiting for the previous round';
     return (
       <section key={matchKey} className="card v2-match-card">
         <div className="card-header">
-          <div><h2>{keyLabel(matchKey)}</h2><p>{match.status === 'done' ? `Winner: ${teamName(tournament, match.winner)}` : match.status === 'ready' ? 'Ready to start' : 'Waiting for the previous round'}</p></div>
-          <span className={'pill ' + (live ? 'green' : '')}>{match.status === 'done' ? 'Final' : live ? (live.status === 'paused' ? 'Paused' : 'Live') : match.status === 'ready' ? 'Ready' : 'Pending'}</span>
+          <div><h2>{keyLabel(matchKey)}</h2><p>{status}</p></div>
+          <span className={'pill ' + (live && match.status !== 'done' ? 'green' : '')}>{match.status === 'done' ? 'Final' : live ? (live.needsTiebreak ? 'Tied' : live.type === 'tiebreaker' ? 'Sudden death' : live.status === 'paused' ? 'Paused' : 'Live') : match.status === 'ready' ? 'Ready' : 'Pending'}</span>
         </div>
         <div className="v2-match-row"><span>{teamName(tournament, match.a)}</span><strong>{aScore}</strong></div>
         <div className="v2-match-row"><span>{teamName(tournament, match.b)}</span><strong>{bScore}</strong></div>
-        {live && <p className="helper">Question {live.questionNo} · {live.armedTeamId ? `${teamName(tournament, live.armedTeamId)} is recognized` : 'Waiting for the flag judge'}</p>}
+        {live && live.status !== 'ended' && <p className="helper">Question {live.questionNo} · {live.armedTeamId ? `${teamName(tournament, live.armedTeamId)} is recognized` : 'Waiting for the flag judge'}</p>}
         {canStart && <button className="primary wide" onClick={() => act('startMatch', { match: matchKey })} disabled={busy}>Start match</button>}
         {live?.status === 'ended' && live.needsTiebreak && data!.admin && (
           <button className="primary wide" onClick={() => act('startTiebreaker', { match: matchKey })} disabled={busy}>Start tiebreaker</button>
@@ -752,8 +772,8 @@ export default function Home() {
       return (
         <>
           <div className="heading"><div><div className="eyebrow">KNOCKOUT STAGE</div><h1>Bracket</h1><p>Finish the seeding round to build the semifinals.</p></div></div>
-          <section className="card">
-            <h2>Current standings</h2>
+          <section className="card leaderboard">
+            <div className="card-header"><div><h2>Current standings</h2><p>Equal totals share the same rank.</p></div></div>
             {rankTable(ranked, (team) => (tournament.stage === 'written' ? writtenTotal(team.written) : combinedTotal(tournament, team)), 'POINTS')}
           </section>
         </>
@@ -764,11 +784,11 @@ export default function Home() {
     return (
       <>
         <div className="heading">
-          <div><div className="eyebrow">KNOCKOUT STAGE</div><h1>Bracket</h1><p>Every match starts at zero. Correct answers are worth {tournament.config.matchPoints} point.</p></div>
+          <div><div className="eyebrow">KNOCKOUT STAGE</div><h1>Bracket</h1><p>Every match starts at zero. Correct answers are worth {pts(tournament.config.matchPoints)}.</p></div>
           <div className="heading-actions"><a className="button secondary" href={url('board')} target="_blank" rel="noreferrer"><Monitor size={17} />Open scoreboard</a></div>
         </div>
         {canPick && (
-          <section className="card">
+          <section className="card v2-pad v2-gap">
             <h2>Highest seed chooses its opponent</h2>
             <p className="helper">{teamName(tournament, rank[0])} chooses between the third- and fourth-ranked teams.</p>
             <div className="button-row">
@@ -777,13 +797,13 @@ export default function Home() {
             </div>
           </section>
         )}
+        {tournament.live && livePanel()}
         <div className="v2-match-grid">
           {matchCard('semifinal1')}
           {matchCard('semifinal2')}
           {matchCard('third')}
           {matchCard('final')}
         </div>
-        {tournament.live && livePanel()}
         {tournament.stage === 'complete' && (
           <section className="card v2-champion">
             <Trophy size={40} />
@@ -883,10 +903,10 @@ export default function Home() {
         </aside>
         <div className="main">
           <header className="topbar">
-            <div className="breadcrumb">Competition room<ChevronRight size={14} /><strong>{activeLabel}</strong></div>
+            <div className="breadcrumb"><span className="crumb-root">Competition room</span><ChevronRight size={14} className="crumb-root" /><strong>{activeLabel}</strong></div>
             <div className="v2-top-actions">
-              {tournament.live && <span className={'pill ' + (tournament.live.status === 'paused' ? '' : 'green')}><Clock size={14} />{tournament.live.type === 'tiebreaker' ? 'Sudden death' : fmt(remaining)}</span>}
-              <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Connected · syncs every 2s' : 'Connecting / offline'}</span>
+              {tournament.live && <span className={'pill ' + (tournament.live.status === 'running' ? 'green' : '')}><Clock size={14} />{clockLabel(tournament.live)}</span>}
+              <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? <>Connected<span className="sync-detail"> · syncs every 2s</span></> : 'Connecting / offline'}</span>
             </div>
           </header>
           <main className="content">
@@ -910,7 +930,7 @@ export default function Home() {
     const team = tournament.teams.find((item) => item.id === data!.teamId);
     if (!team) {
       return (
-        <div className="app">
+        <div className="app solo">
           <div className="main">
             <header className="topbar"><div className="breadcrumb">Judge station<ChevronRight size={14} /><strong>Team access</strong></div></header>
             <main className="content">
@@ -923,12 +943,12 @@ export default function Home() {
     const correct = tournament.seeding.results[team.id];
     const inLive = tournament.live?.teamIds.includes(team.id) ?? false;
     return (
-      <div className="app">
+      <div className="app solo">
         <div className="main">
           <header className="topbar">
             <div className="breadcrumb">Judge station<ChevronRight size={14} /><strong>{team.name}</strong></div>
             <div className="v2-top-actions">
-              {tournament.live && <span className={'pill ' + (tournament.live.status === 'paused' ? '' : 'green')}><Clock size={14} />{tournament.live.type === 'tiebreaker' ? 'Sudden death' : fmt(remaining)}</span>}
+              {tournament.live && <span className={'pill ' + (tournament.live.status === 'running' ? 'green' : '')}><Clock size={14} />{clockLabel(tournament.live)}</span>}
               <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Connected' : 'Offline'}</span>
             </div>
           </header>
@@ -941,25 +961,17 @@ export default function Home() {
             </div>
             <div className="stats">
               <div className="stat"><div><span>Written score</span><strong>{writtenTotal(team.written)}</strong></div><ListChecks /></div>
-              <div className="stat"><div><span>Rapid-fire</span><strong>{correct === undefined ? '—' : correct}</strong></div><Radio /></div>
+              <div className="stat"><div><span>Rapid-fire correct</span><strong>{correct === undefined ? '—' : correct}</strong></div><Radio /></div>
               <div className="stat"><div><span>Combined</span><strong>{combinedTotal(tournament, team)}</strong></div><Trophy /></div>
               <div className="stat"><div><span>Status</span><strong className="v2-stat-text">{team.eliminated ? 'Eliminated' : team.seed !== null ? `Seed ${team.seed}` : 'Pending'}</strong></div><Flag /></div>
             </div>
-            {inLive ? livePanel() : (
+            {inLive ? livePanel(true, true) : (
               <section className="card empty">
                 <Clock size={36} />
                 <h2>{tournament.live ? 'Another team is playing' : 'Waiting for the organizer'}</h2>
                 <p>{tournament.live ? 'Your station will activate when your team is recognized.' : 'The next round has not started yet.'}</p>
               </section>
             )}
-            <section className="card">
-              <h2>Your results</h2>
-              <div className="v2-device-results">
-                <div><span>Written</span><strong>{writtenTotal(team.written)} pts</strong></div>
-                <div><span>Rapid-fire correct</span><strong>{correct ?? 0}</strong></div>
-                <div><span>Combined</span><strong>{combinedTotal(tournament, team)} pts</strong></div>
-              </div>
-            </section>
           </main>
         </div>
       </div>
@@ -974,11 +986,11 @@ export default function Home() {
       <div className="app presentation">
         <div className="main">
           <header className="topbar">
-            <div className="breadcrumb">Live scoreboard<ChevronRight size={14} /><strong>{data!.title}</strong></div>
+            <div className="breadcrumb"><span className="crumb-root">Live scoreboard</span><ChevronRight size={14} className="crumb-root" /><strong>{data!.title}</strong></div>
             <div className="v2-top-actions">
-              {live && <span className={'pill ' + (live.status === 'paused' ? '' : 'green')}><Clock size={14} />{live.type === 'tiebreaker' ? 'Sudden death' : fmt(remaining)}</span>}
+              {live && <span className={'pill ' + (live.status === 'running' ? 'green' : '')}><Clock size={14} />{clockLabel(live)}</span>}
               <span className={'connection ' + (online ? '' : 'offline')}><Wifi size={15} />{online ? 'Live' : 'Offline'}</span>
-              <button className="secondary" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}><Maximize2 size={16} />Full screen</button>
+              <button className="secondary" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}><Maximize2 size={16} /><span className="fs-label">Full screen</span></button>
             </div>
           </header>
           <main className="content">
@@ -1009,14 +1021,14 @@ export default function Home() {
   }
 
   if (!ready) {
-    return <div className="app"><div className="main"><main className="content"><p>Loading…</p></main></div></div>;
+    return <div className="app solo"><div className="main"><main className="content"><p>Loading…</p></main></div></div>;
   }
   if (!id) return creationScreen();
   if (!data) {
     return (
-      <div className="app">
+      <div className="app solo">
         <div className="main">
-          <header className="topbar"><div className="breadcrumb">Competition room<ChevronRight size={14} /><strong>Loading</strong></div></header>
+          <header className="topbar"><div className="breadcrumb"><span className="crumb-root">Competition room</span><ChevronRight size={14} className="crumb-root" /><strong>Loading</strong></div></header>
           <main className="content">
             {error && <div className="alert" role="alert">{error}{error.startsWith('Sign in') && <a className="button secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in</a>}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></div>}
             <p>Loading competition…</p>

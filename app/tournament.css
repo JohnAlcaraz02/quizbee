@@ -69,3 +69,59 @@
 .control-stack .v2-score-buttons{padding:0 18px 16px}
 .control-stack .v2-live-controls{padding:14px 18px 18px}
 @media(max-width:900px){.v2-live-body{grid-template-columns:1fr}.v2-match-grid{grid-template-columns:1fr}.team-name-grid{grid-template-columns:1fr}.config-grid{grid-template-columns:1fr}.v2-device-results{grid-template-columns:1fr}}
+/* Screens without the sidebar (team device, loading) use the full width. */
+.app.solo .main{margin-left:0;width:100%}
+/* Top bar clock: icon and time on one line, readable size. */
+.v2-top-actions .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:6px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.v2-top-actions .connection,.v2-top-actions .button{white-space:nowrap}
+.breadcrumb{min-width:0}
+.breadcrumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Simple cards with a heading, text and buttons. */
+.v2-pad{padding:22px 24px}
+.v2-pad>h2{font-size:17px}
+.v2-pad>p,.v2-pad>p.helper{margin-top:6px;font-size:13px;line-height:1.5;color:#6d7d74;text-align:left}
+.v2-pad .button-row{margin-top:16px;flex-wrap:wrap}
+.v2-gap{margin-bottom:24px}
+.v2-match-card .helper{text-align:left;margin-top:12px}
+.v2-live-team span{overflow-wrap:anywhere}
+.v2-live>.helper{padding:0 25px 18px;text-align:left}
+@media(max-width:650px){
+  .sidebar{min-width:0}
+  .sidebar nav{overflow-x:auto;scrollbar-width:none;margin-inline:-15px;padding-inline:15px}
+  .sidebar nav::-webkit-scrollbar{display:none}
+  .sidebar nav button{flex:0 0 auto;padding:10px 12px;white-space:nowrap}
+  .crumb-root,.sync-detail{display:none}
+  .v2-top-actions{gap:8px}
+  .v2-top-actions .button,.v2-top-actions button{padding:8px 10px;font-size:12px}
+  .v2-live-head{padding:18px}
+  .v2-live-head h2{font-size:18px}
+  .v2-timer{font-size:34px}
+  .v2-live-body{padding:18px;gap:14px}
+  .v2-live-question{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+  .v2-live-question span{margin:0}
+  .v2-live-question strong{font-size:30px}
+  .v2-live-teams{grid-template-columns:1fr 1fr;gap:10px}
+  .v2-live-team{padding:12px}
+  .v2-live-team strong{font-size:18px}
+  .v2-score-buttons{display:grid;grid-template-columns:1fr 1fr;padding:0 18px 16px}
+  .v2-score-buttons .correct-button,.v2-score-buttons .incorrect-button{min-width:0;padding:14px 10px}
+  .v2-score-buttons>.secondary{grid-column:1/-1}
+  .v2-live-controls{padding:14px 18px 18px}
+  .v2-live-controls button{flex:1 1 auto;justify-content:center}
+  .v2-live>.helper{padding:0 18px 16px}
+  .v2-pad{padding:18px 16px}
+  .v2-match-row{padding:12px 16px}
+  .v2-match-card .card-header{padding:16px}
+  .v2-match-card .primary,.v2-match-card .helper{margin-inline:16px}
+  .v2-match-card .primary{width:calc(100% - 32px)}
+  /* Standings: keep the points column on screen. */
+  .table-wrap table{width:100%;table-layout:auto}
+  .table-wrap th,.table-wrap td{padding:12px 8px}
+  .table-wrap th:first-child,.table-wrap td:first-child{padding-left:14px;width:44px}
+  .table-wrap th:last-child,.table-wrap td:last-child{padding-right:14px;white-space:nowrap}
+  .table-wrap .avatar{display:none}
+  .table-wrap td:nth-child(2){white-space:normal}
+  .table-wrap .team-cell strong{overflow-wrap:anywhere}
+  .fs-label{display:none}
+  .score small{display:none}
+}

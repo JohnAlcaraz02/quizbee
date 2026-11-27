@@ -153,6 +153,30 @@ test('a tied match requires a sudden-death tiebreaker', () => {
   assert.equal(t.bracket.semifinal1.winner, t.live.teamIds[0]);
 });
 
+test('a sudden-death win keeps the tied regulation score', () => {
+  const t = make(8);
+  const start = seedThrough(t);
+  const now = playSeeding(t, start);
+  act(t, { action: 'buildBracket' }, now);
+  act(t, { action: 'startMatch', match: 'semifinal1' }, now + 1);
+  const [a, b] = t.live.teamIds;
+  act(t, { action: 'arm', teamId: a }, now + 2);
+  act(t, { action: 'score', teamId: a, type: 'correct' }, now + 3);
+  act(t, { action: 'arm', teamId: b }, now + 4);
+  act(t, { action: 'score', teamId: b, type: 'correct' }, now + 5);
+  act(t, { action: 'endLive' }, now + 6);
+  assert.equal(t.bracket.semifinal1.scoreA, 1);
+  assert.equal(t.bracket.semifinal1.scoreB, 1);
+  act(t, { action: 'startTiebreaker', match: 'semifinal1' }, now + 7);
+  act(t, { action: 'arm', teamId: b }, now + 8);
+  act(t, { action: 'score', teamId: b, type: 'correct' }, now + 9);
+  const match = t.bracket.semifinal1;
+  assert.equal(match.winner, b);
+  assert.equal(match.scoreA, 1);
+  assert.equal(match.scoreB, 1);
+  assert.equal(match.tiebreak, true);
+});
+
 test('the clock settles expired rounds exactly once', () => {
   const t = make(8);
   const start = seedThrough(t);
