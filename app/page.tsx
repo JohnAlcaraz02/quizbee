@@ -82,7 +82,7 @@ const STAGE_DESC: Record<Stage, string> = {
   final: 'The semifinal winners play for the championship.',
   complete: 'Every match is final. Review the results or export the audit trail.',
 };
-const colors = ['#116650', '#5268c5', '#b97425', '#9457b1', '#228b9e', '#bb5571'];
+const colors = ['#e05a10', '#5b2fc9', '#b98500', '#9b3fc4', '#2a8fc0', '#d24a7a'];
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
 const fmt = (ms: number) => {
   const total = Math.max(0, Math.ceil(ms / 1000));
