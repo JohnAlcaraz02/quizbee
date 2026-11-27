@@ -110,6 +110,7 @@ export default function Home() {
 
   const [title, setTitle] = useState('Quiz Bee Championship');
   const [teamCount, setTeamCount] = useState(8);
+  const [teamCountText, setTeamCountText] = useState('8');
   const [names, setNames] = useState<string[]>(Array.from({ length: 8 }, (_, i) => `Team ${i + 1}`));
   const [cfg, setCfg] = useState<CreateConfig>({
     qualifiers: 8,
@@ -251,6 +252,7 @@ export default function Home() {
   function setCount(next: number) {
     const count = Math.max(4, Math.min(64, Number.isFinite(next) ? next : 4));
     setTeamCount(count);
+    setTeamCountText(String(count));
     setNames((current) => Array.from({ length: count }, (_, index) => current[index] ?? `Team ${index + 1}`));
     setCfg((current) => ({ ...current, qualifiers: Math.min(Math.max(4, current.qualifiers), count) }));
   }
@@ -321,7 +323,20 @@ export default function Home() {
                   <div><h2>Set the stage</h2><p>Name the teams and set the round clocks.</p></div>
                 </div>
                 <label>Competition name<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} /></label>
-                <label>Number of teams<input type="number" min={4} max={64} value={teamCount} onChange={(event) => setCount(parseInt(event.target.value, 10) || 4)} /></label>
+                <label>Number of teams<input
+                  type="number"
+                  inputMode="numeric"
+                  min={4}
+                  max={64}
+                  value={teamCountText}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    setTeamCountText(text);
+                    const parsed = parseInt(text, 10);
+                    if (parsed >= 4 && parsed <= 64) setCount(parsed);
+                  }}
+                  onBlur={() => setCount(parseInt(teamCountText, 10) || teamCount)}
+                /></label>
                 <div className="label-row"><strong>Team names</strong><span className="muted">Each team gets its own device link</span></div>
                 <div className="team-name-grid">
                   {names.map((name, index) => (
