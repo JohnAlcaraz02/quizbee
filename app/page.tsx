@@ -275,7 +275,7 @@ export default function Home() {
       <div className="app">
         <aside className="sidebar">
           <Link className="brand" href="/">
-            <span className="brand-icon"><Hexagon size={25} /></span>quizbee<span className="brand-dot">.</span>
+            <span className="brand-icon"><Hexagon size={25} /></span>Quiz<span className="brand-dot">Bee</span>
           </Link>
           <div className="workspace">
             <span className="workspace-icon"><Trophy size={18} /></span>
@@ -393,7 +393,7 @@ export default function Home() {
               </div>
             </div>
           </main>
-          <footer><span>quizbee<span className="green-text">.</span></span><p>Made for fair play. Built for the big moment.</p></footer>
+          <footer><span>Quiz<span className="green-text">Bee</span></span><p>Made for fair play. Built for the big moment.</p></footer>
         </div>
       </div>
     );
@@ -902,7 +902,7 @@ export default function Home() {
     return (
       <div className="app">
         <aside className="sidebar">
-          <Link className="brand" href="/"><span className="brand-icon"><Hexagon size={25} /></span>quizbee<span className="brand-dot">.</span></Link>
+          <Link className="brand" href="/"><span className="brand-icon"><Hexagon size={25} /></span>Quiz<span className="brand-dot">Bee</span></Link>
           <div className="workspace"><span className="workspace-icon"><Trophy size={18} /></span><div><strong>{data!.title}</strong><small>{STAGE_LABEL[tournament.stage]}</small></div></div>
           <p className="nav-label">WORKSPACE</p>
           <nav>
@@ -934,7 +934,7 @@ export default function Home() {
             {view === 'teams' && teamsScreen()}
             {view === 'history' && historyScreen()}
           </main>
-          <footer><span>quizbee<span className="green-text">.</span></span><p>Made for fair play. Built for the big moment.</p></footer>
+          <footer><span>Quiz<span className="green-text">Bee</span></span><p>Made for fair play. Built for the big moment.</p></footer>
         </div>
       </div>
     );
