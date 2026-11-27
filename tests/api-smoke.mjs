@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+const base=process.env.TEST_URL||'http://127.0.0.1:5173';
+const call=async(body,admin=false,key='')=>{const r=await fetch(base+'/api/event',{method:'POST',headers:{'Content-Type':'application/json',...(admin?{Cookie:'__sites_local_auth=1'}:{}),...(key?{'x-judge-key':key}:{})},body:JSON.stringify(body)});return{status:r.status,...await r.json()}};
+const c=await call({action:'create',title:'Local integration test',names:['A','B','C','D','E','F'],rounds:[{name:'Easy',count:2,points:3}]},true);assert.ok(c.id);const id=c.id,ks=Object.values(c.keys);
+assert.equal((await call({action:'open',id,expectedCurrent:0})).status,409);
+assert.equal((await call({action:'open',id,expectedCurrent:0},true)).status,200);
+const results=await Promise.all(ks.map(k=>call({action:'score',id,question:0,result:'correct'},false,k)));assert.ok(results.every(x=>x.status===200),JSON.stringify(results));
+assert.equal((await call({action:'score',id,question:0,result:'correct'},false,ks[0])).status,409);
+let d=await (await fetch(base+'/api/event?id='+id)).json();assert.equal(Object.keys(d.scores[0]).length,6);assert.equal(d.admin,false);assert.equal(d.audit.length,0);assert.ok(d.teams.every(t=>!('keyHash'in t)));
+await call({action:'lock',id,expectedCurrent:0},true);await call({action:'next',id,expectedCurrent:0},true);
+assert.equal((await call({action:'score',id,question:0,result:'correct'},false,ks[0])).status,409);
+assert.equal((await call({action:'correct',id,expectedCurrent:1,question:0,teamId:d.teams[0].id,result:'incorrect',reason:'Head judge review'},false,ks[0])).status,409);
+assert.equal((await call({action:'correct',id,expectedCurrent:1,question:0,teamId:d.teams[0].id,result:'incorrect',reason:'Head judge review'},true)).status,200);
+const rotated=await call({action:'rotate',id},true);assert.ok(rotated.keys);await call({action:'open',id,expectedCurrent:1},true);assert.equal((await call({action:'score',id,question:1,result:'correct'},false,ks[0])).status,409);
+console.log('API smoke passed: concurrent judges, duplicates, stale question, permissions, corrections, link revocation.');
